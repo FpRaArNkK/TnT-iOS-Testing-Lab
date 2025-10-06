@@ -12,7 +12,8 @@ public extension Configuration {
         return Settings.settings(
             base: [
                 "OTHER_LDFLAGS": "$(inherited) -ObjC",
-                "CODE_SIGN_STYLE": "Manual"
+                "CODE_SIGN_STYLE": "Manual",
+                "SWIFT_VERSION": "5.9"
             ],
             configurations: [
                 .debug(name: .debug, xcconfig: .relativeToRoot("Tuist/Config/Secrets.xcconfig")),
@@ -26,5 +27,4 @@ public extension Configuration {
 //        return Settings.settings()
 //    }
 }
-
 
