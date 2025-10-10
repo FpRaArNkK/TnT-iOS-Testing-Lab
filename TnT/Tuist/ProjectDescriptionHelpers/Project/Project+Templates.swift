@@ -69,7 +69,9 @@ public extension Project {
     static func staticLibraryProejct(
         name: String,
         resource: Bool,
-        dependenceis: [TargetDependency] = []
+        dependenceis: [TargetDependency] = [],
+        includeTests: Bool = false,
+        testDependencies: [TargetDependency] = []
     ) -> Project {
         let debugScheme = Scheme.scheme(
             schemeName: "\(name)Debug",
@@ -82,19 +84,31 @@ public extension Project {
             targetName: name,
             configurationName: .release
         )
+
+        var targets: [Target] = [
+            Target.staticLibraryTarget(
+                name: name,
+                resource: resource,
+                dependencies: DependencyInformation.dependencies(of: name)
+            )
+        ]
+
+        if includeTests {
+            targets.append(
+                Target.unitTestTarget(
+                    name: "\(name)Tests",
+                    testedTargetName: name,
+                    dependencies: testDependencies
+                )
+            )
+        }
         
         return Project(
             name: name,
             organizationName: organizationName,
             options: customOption,
             settings: Configuration.defaultSettings(),
-            targets: [
-                Target.staticLibraryTarget(
-                    name: name,
-                    resource: resource,
-                    dependencies: DependencyInformation.dependencies(of: name)
-                )
-            ],
+            targets: targets,
             schemes: [debugScheme, releaseScheme]
         )
     }

@@ -32,6 +32,24 @@ public extension Target {
             dependencies: dependencies
         )
     }
+
+    static func unitTestTarget(
+        name: String,
+        testedTargetName: String,
+        dependencies: [TargetDependency] = []
+    ) -> Target {
+        return Target.target(
+            name: name,
+            destinations: destinations,
+            product: .unitTests,
+            bundleId: "\(organizationName).\(appName).\(name)",
+            deploymentTargets: deploymentTargets,
+            infoPlist: .default,
+            sources: ["Tests/**"],
+            scripts: [.swiftLint],
+            dependencies: [.target(name: testedTargetName)] + dependencies
+        )
+    }
     
     static func dynamicLibraryTarget(
         name: String,

@@ -8,5 +8,8 @@
 @preconcurrency import ProjectDescription
 @preconcurrency import ProjectDescriptionHelpers
 
-let project = Project.staticLibraryProejct(name: "Domain", resource: false)
-
+let project: Project = Project.staticLibraryProejct(
+    name: "Domain",
+    resource: false,
+    includeTests: true
+)
