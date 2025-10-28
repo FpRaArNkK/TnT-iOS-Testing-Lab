@@ -10,7 +10,7 @@ import XCTest
 @testable import Domain
 
 final class UserDTOTests: XCTestCase {
-    func test_postSignUpEntity_toDTO_mapsCurrentLiveFields() throws {
+    func test_signUpMapping_preservesCurrentLiveFields() throws {
         let entity = PostSignUpEntity(
             fcmToken: "fcm-token",
             memberType: .trainee,
@@ -44,7 +44,28 @@ final class UserDTOTests: XCTestCase {
         XCTAssertEqual(object["goalContents"] as? [String], [])
     }
 
-    func test_postSignUpEntity_toDTO_returnsNilWhenRequiredFieldIsMissing() {
+    func test_signUpMapping_convertsSlashBirthdayToHyphenFormat() throws {
+        let entity = PostSignUpEntity(
+            fcmToken: "fcm-token",
+            memberType: .trainee,
+            socialType: .apple,
+            socialId: "social-id",
+            socialEmail: "user@example.com",
+            serviceAgreement: true,
+            collectionAgreement: true,
+            advertisementAgreement: false,
+            name: "홍길동",
+            birthday: "1995/05/15"
+        )
+
+        let dto = try XCTUnwrap(entity.toDTO())
+        let data: Data = try JSONEncoder().encode(dto)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+
+        XCTAssertEqual(object["birthday"] as? String, "1995-05-15")
+    }
+
+    func test_signUpMapping_returnsNilWhenRequiredFieldsAreMissing() {
         let entity = PostSignUpEntity(
             memberType: .trainer,
             socialType: .kakao,
@@ -57,7 +78,7 @@ final class UserDTOTests: XCTestCase {
         XCTAssertNil(entity.toDTO())
     }
 
-    func test_postSignUpReqDTO_encodesExpectedKeys() throws {
+    func test_signUpRequestDTO_encodesRequiredRequestFields() throws {
         let dto = PostSignUpReqDTO(
             fcmToken: "token",
             memberType: "TRAINER",
@@ -83,7 +104,7 @@ final class UserDTOTests: XCTestCase {
         XCTAssertEqual(object["name"] as? String, "홍길동")
     }
 
-    func test_getSessionCheckResDTO_decodesMemberType() throws {
+    func test_sessionCheckResponse_decodesTrainerMemberType() throws {
         let data: Data = Data("""
         {
           "isConnected": true,
@@ -97,7 +118,7 @@ final class UserDTOTests: XCTestCase {
         XCTAssertEqual(dto.memberType, .trainer)
     }
 
-    func test_memberTypeResDTO_fallsBackToUnknownForUnexpectedValue() throws {
+    func test_sessionCheckResponse_fallsBackToUnknownForUnexpectedMemberType() throws {
         let data: Data = Data("""
         {
           "isConnected": false,
@@ -110,7 +131,7 @@ final class UserDTOTests: XCTestCase {
         XCTAssertEqual(dto.memberType, .unknown)
     }
 
-    func test_getMyPageInfoResDTO_decodesNestedTraineePayload() throws {
+    func test_myPageResponse_decodesNestedTraineeProfileFields() throws {
         let data: Data = Data("""
         {
           "name": "홍길동",

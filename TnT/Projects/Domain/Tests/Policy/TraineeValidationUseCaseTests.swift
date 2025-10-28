@@ -15,31 +15,52 @@ final class TraineeValidationUseCaseTests: XCTestCase {
         traineeRepository: StubTraineeRepository()
     )
 
-    func test_validateInvitationCode_acceptsUppercaseAlphaNumericEightDigits() {
+    func test_invitationCode_allowsEightCharacterUppercaseAlphaNumericInput() {
         XCTAssertTrue(sut.validateInvitationCode("ABCD1234"))
         XCTAssertTrue(sut.validateInvitationCode("12345678"))
     }
 
-    func test_validateInvitationCode_rejectsWrongLengthOrInvalidCharacters() {
+    func test_invitationCode_rejectsEmptyInput() {
         XCTAssertFalse(sut.validateInvitationCode(""))
+    }
+
+    func test_invitationCode_rejectsInputShorterThanEightCharacters() {
         XCTAssertFalse(sut.validateInvitationCode("ABC123"))
+    }
+
+    func test_invitationCode_rejectsLowercaseAndSpecialCharacters() {
         XCTAssertFalse(sut.validateInvitationCode("abcd1234"))
         XCTAssertFalse(sut.validateInvitationCode("ABCD-123"))
     }
 
-    func test_validateStartDate_acceptsSlashFormattedDateOnly() {
+    func test_startDate_allowsSlashFormattedDate() {
         XCTAssertTrue(sut.validateStartDate("2025/01/17"))
+    }
+
+    func test_startDate_rejectsEmptyInput() {
         XCTAssertFalse(sut.validateStartDate(""))
+    }
+
+    func test_startDate_rejectsClearlyInvalidText() {
         XCTAssertFalse(sut.validateStartDate("시작일"))
     }
 
-    func test_validatePtCount_acceptsOnlyIntegerRangeZeroToNinetyNine() {
+    func test_ptCount_allowsValuesFrom0To99() {
         XCTAssertTrue(sut.validatePtCount("0"))
         XCTAssertTrue(sut.validatePtCount("15"))
         XCTAssertTrue(sut.validatePtCount("99"))
+    }
+
+    func test_ptCount_rejectsEmptyInput() {
         XCTAssertFalse(sut.validatePtCount(""))
+    }
+
+    func test_ptCount_rejectsValuesOutside0To99() {
         XCTAssertFalse(sut.validatePtCount("-1"))
         XCTAssertFalse(sut.validatePtCount("100"))
+    }
+
+    func test_ptCount_rejectsNonIntegerInput() {
         XCTAssertFalse(sut.validatePtCount("1.5"))
     }
 }

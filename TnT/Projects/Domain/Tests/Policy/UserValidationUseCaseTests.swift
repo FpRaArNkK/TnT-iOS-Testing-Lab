@@ -12,56 +12,80 @@ import XCTest
 final class UserValidationUseCaseTests: XCTestCase {
     private let sut: DefaultUserUseCase = DefaultUserUseCase(userRepostiory: StubUserRepository())
 
-    func test_validateUserName_acceptsHangulEnglishAndSpaces() {
+    func test_userName_allowsHangulEnglishAndSpaces() {
         XCTAssertTrue(sut.validateUserName("김철수"))
         XCTAssertTrue(sut.validateUserName("John Doe"))
         XCTAssertTrue(sut.validateUserName("김 철수"))
     }
 
-    func test_validateUserName_rejectsEmptyLongOrSpecialCharacterInput() {
+    func test_userName_rejectsEmptyInput() {
+        XCTAssertFalse(sut.validateUserName(""))
+    }
+
+    func test_userName_rejectsInputLongerThan15Characters() {
         let tooLongName: String = String(repeating: "가", count: 16)
 
-        XCTAssertFalse(sut.validateUserName(""))
         XCTAssertFalse(sut.validateUserName(tooLongName))
+    }
+
+    func test_userName_rejectsSpecialCharactersAndDigits() {
         XCTAssertFalse(sut.validateUserName("홍길동!"))
         XCTAssertFalse(sut.validateUserName("철수123"))
     }
 
-    func test_validateBirthDate_acceptsEmptyOrSlashFormattedDate() {
+    func test_birthDate_allowsEmptyInput() {
         XCTAssertTrue(sut.validateBirthDate(""))
+    }
+
+    func test_birthDate_allowsSlashFormattedDate() {
         XCTAssertTrue(sut.validateBirthDate("1995/05/15"))
     }
 
-    func test_validateBirthDate_rejectsInvalidDate() {
+    func test_birthDate_rejectsClearlyInvalidText() {
         XCTAssertFalse(sut.validateBirthDate("abcd"))
         XCTAssertFalse(sut.validateBirthDate("2025/13/40"))
     }
 
-    func test_validateHeight_acceptsThreeDigitIntegerOnly() {
+    func test_height_allowsThreeDigitInteger() {
         XCTAssertTrue(sut.validateHeight("165"))
         XCTAssertTrue(sut.validateHeight("180"))
+    }
+
+    func test_height_rejectsEmptyInput() {
         XCTAssertFalse(sut.validateHeight(""))
+    }
+
+    func test_height_rejectsValuesOutsideThreeDigitIntegerFormat() {
         XCTAssertFalse(sut.validateHeight("17"))
         XCTAssertFalse(sut.validateHeight("1750"))
         XCTAssertFalse(sut.validateHeight("175.5"))
     }
 
-    func test_validateWeight_acceptsTwoOrThreeDigitsWithOptionalSingleDecimal() {
+    func test_weight_allowsTwoOrThreeDigitsWithOptionalSingleDecimal() {
         XCTAssertTrue(sut.validateWeight("70"))
         XCTAssertTrue(sut.validateWeight("70.5"))
         XCTAssertTrue(sut.validateWeight("165.2"))
+    }
+
+    func test_weight_rejectsEmptyInput() {
         XCTAssertFalse(sut.validateWeight(""))
+    }
+
+    func test_weight_rejectsValuesOutsideSupportedFormat() {
         XCTAssertFalse(sut.validateWeight("7"))
         XCTAssertFalse(sut.validateWeight("70.55"))
         XCTAssertFalse(sut.validateWeight("1700"))
     }
 
-    func test_validatePrecaution_allowsTextUpToConfiguredMaximum() {
+    func test_precaution_allowsTextUpToConfiguredMaximumLength() {
         XCTAssertTrue(sut.validatePrecaution(String(repeating: "a", count: sut.getPrecautionMaxLength())))
+    }
+
+    func test_precaution_rejectsTextLongerThanConfiguredMaximumLength() {
         XCTAssertFalse(sut.validatePrecaution(String(repeating: "a", count: sut.getPrecautionMaxLength() + 1)))
     }
 
-    func test_getMaxNameLength_returnsCurrentPolicyValue() {
+    func test_userName_maxLength_is15Characters() {
         XCTAssertEqual(sut.getMaxNameLength(), 15)
     }
 }
