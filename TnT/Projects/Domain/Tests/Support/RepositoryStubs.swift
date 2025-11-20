@@ -34,7 +34,7 @@ struct StubUserRepository: UserRepository {
         fatalError("Not used in validation tests")
     }
 
-    func putUpdateUserInfo(_ reqDTO: UpdateUserInfoRequestDTO, profileImage: Data?) async throws -> EmptyResponse {
+    func putMyInfo(_ reqDTO: PutMyInfoReqDTO, profileImage: Data?) async throws -> EmptyResponse {
         fatalError("Not used in validation tests")
     }
 }
