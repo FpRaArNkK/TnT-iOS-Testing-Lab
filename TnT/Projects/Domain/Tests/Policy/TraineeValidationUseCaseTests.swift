@@ -33,6 +33,30 @@ final class TraineeValidationUseCaseTests: XCTestCase {
         XCTAssertFalse(sut.validateInvitationCode("ABCD-123"))
     }
 
+    func test_invitationCodeInput_returnsEmptyStateAndDisablesButtons_whenCodeIsEmpty() {
+        let result: InvitationCodeValidationResult = sut.validateInvitationCodeInput("")
+
+        XCTAssertEqual(result.invitationCodeState, .empty)
+        XCTAssertFalse(result.isVerifyButtonEnabled)
+        XCTAssertFalse(result.isNextButtonEnabled)
+    }
+
+    func test_invitationCodeInput_returnsInvalidStateAndDisablesButtons_whenCodeFormatIsInvalid() {
+        let result: InvitationCodeValidationResult = sut.validateInvitationCodeInput("abcd1234")
+
+        XCTAssertEqual(result.invitationCodeState, .invalid)
+        XCTAssertFalse(result.isVerifyButtonEnabled)
+        XCTAssertFalse(result.isNextButtonEnabled)
+    }
+
+    func test_invitationCodeInput_enablesVerifyAndResetsNext_untilServerVerificationCompletes() {
+        let result: InvitationCodeValidationResult = sut.validateInvitationCodeInput("ABCD1234")
+
+        XCTAssertEqual(result.invitationCodeState, .valid)
+        XCTAssertTrue(result.isVerifyButtonEnabled)
+        XCTAssertFalse(result.isNextButtonEnabled)
+    }
+
     func test_startDate_allowsSlashFormattedDate() {
         XCTAssertTrue(sut.validateStartDate("2025/01/17"))
     }
@@ -86,6 +110,85 @@ final class TraineeValidationUseCaseTests: XCTestCase {
 
         XCTAssertEqual(result.currentCountState, .invalid)
         XCTAssertEqual(result.totalCountState, .invalid)
+        XCTAssertFalse(result.isNextButtonEnabled)
+    }
+
+    func test_makeConnectTrainerRequest_normalizesSlashDateAndParsesCounts() {
+        let result: PostConnectTrainerReqDTO? = sut.makeConnectTrainerRequest(
+            invitationCode: "ABCD1234",
+            startDate: "2025/01/17",
+            currentCount: "4",
+            totalCount: "10"
+        )
+
+        XCTAssertEqual(result?.invitationCode, "ABCD1234")
+        XCTAssertEqual(result?.startDate, "2025-01-17")
+        XCTAssertEqual(result?.finishedPtCount, 4)
+        XCTAssertEqual(result?.totalPtCount, 10)
+    }
+
+    func test_makeConnectTrainerRequest_returnsNil_whenCountsCannotBeParsed() {
+        let result: PostConnectTrainerReqDTO? = sut.makeConnectTrainerRequest(
+            invitationCode: "ABCD1234",
+            startDate: "2025/01/17",
+            currentCount: "네 번",
+            totalCount: "10"
+        )
+
+        XCTAssertNil(result)
+    }
+
+    func test_verifyInvitationCode_returnsTrainerNameAndEnablesNext_whenServerVerificationSucceeds() async throws {
+        let sut: DefaultTraineeUseCase = DefaultTraineeUseCase(
+            trainerRepository: StubTrainerRepository(
+                verifyInvitationCodeResult: .init(
+                    isVerified: true,
+                    trainerName: "민수 트레이너"
+                )
+            ),
+            traineeRepository: StubTraineeRepository()
+        )
+
+        let result: InvitationCodeVerificationResult = try await sut.verifyTrainerInvitationCode("ABCD1234")
+
+        XCTAssertEqual(result.invitationCodeState, .valid)
+        XCTAssertEqual(result.trainerName, "민수 트레이너")
+        XCTAssertTrue(result.isNextButtonEnabled)
+    }
+
+    func test_verifyInvitationCode_clearsTrainerNameAndDisablesNext_whenServerVerificationFails() async throws {
+        let sut: DefaultTraineeUseCase = DefaultTraineeUseCase(
+            trainerRepository: StubTrainerRepository(
+                verifyInvitationCodeResult: .init(
+                    isVerified: false,
+                    trainerName: "민수 트레이너"
+                )
+            ),
+            traineeRepository: StubTraineeRepository()
+        )
+
+        let result: InvitationCodeVerificationResult = try await sut.verifyTrainerInvitationCode("ABCD1234")
+
+        XCTAssertEqual(result.invitationCodeState, .invalid)
+        XCTAssertNil(result.trainerName)
+        XCTAssertFalse(result.isNextButtonEnabled)
+    }
+
+    func test_verifyInvitationCode_treatsMissingTrainerNameAsInvalidResult() async throws {
+        let sut: DefaultTraineeUseCase = DefaultTraineeUseCase(
+            trainerRepository: StubTrainerRepository(
+                verifyInvitationCodeResult: .init(
+                    isVerified: true,
+                    trainerName: nil
+                )
+            ),
+            traineeRepository: StubTraineeRepository()
+        )
+
+        let result: InvitationCodeVerificationResult = try await sut.verifyTrainerInvitationCode("ABCD1234")
+
+        XCTAssertEqual(result.invitationCodeState, .invalid)
+        XCTAssertNil(result.trainerName)
         XCTAssertFalse(result.isNextButtonEnabled)
     }
 }

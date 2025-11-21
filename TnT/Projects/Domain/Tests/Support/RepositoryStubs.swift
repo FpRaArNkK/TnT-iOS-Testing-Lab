@@ -40,8 +40,13 @@ struct StubUserRepository: UserRepository {
 }
 
 struct StubTrainerRepository: TrainerRepository {
+    var verifyInvitationCodeResult: GetVerifyInvitationCodeResDTO = .init(
+        isVerified: false,
+        trainerName: nil
+    )
+
     func getVerifyInvitationCode(code: String) async throws -> GetVerifyInvitationCodeResDTO {
-        fatalError("Not used in validation tests")
+        verifyInvitationCodeResult
     }
 
     func getTheFirstInvitationCode() async throws -> GetTheFirstInvitationCodeDTO {

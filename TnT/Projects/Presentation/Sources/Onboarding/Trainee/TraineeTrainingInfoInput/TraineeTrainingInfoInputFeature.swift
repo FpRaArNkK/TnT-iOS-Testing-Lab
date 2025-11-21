@@ -70,7 +70,6 @@ public struct TraineeTrainingInfoInputFeature {
     }
     
     @Dependency(\.traineeUseCase) private var traineeUseCase: TraineeUseCase
-    @Dependency(\.traineeRepoUseCase) private var traineeRepoUseCase
     
     public enum Action: Sendable, ViewAction {
         /// 뷰에서 발생한 액션을 처리합니다.
@@ -136,16 +135,17 @@ public struct TraineeTrainingInfoInputFeature {
             case .api(let action):
                 switch action {
                 case .verifyInvitationCode(let code):
-                    guard let currentCount = Int(state.currentCount), let totalCount = Int(state.totalCount) else { return .none }
-                    return .run { [state] send in
-                        let result = try await traineeRepoUseCase.postConnectTrainer(
-                            .init(
-                                invitationCode: state.invitationCode,
-                                startDate: state.startDate.replacingOccurrences(of: "/", with: "-"),
-                                totalPtCount: totalCount,
-                                finishedPtCount: currentCount
-                            )
-                        )
+                    guard let request: PostConnectTrainerReqDTO = traineeUseCase.makeConnectTrainerRequest(
+                        invitationCode: code,
+                        startDate: state.startDate,
+                        currentCount: state.currentCount,
+                        totalCount: state.totalCount
+                    ) else {
+                        return .none
+                    }
+
+                    return .run { send in
+                        let result: ConnectionInfoEntity = try await traineeUseCase.connectTrainer(request)
                         await send(
                             .setNavigating(
                                 .connectionComplete(

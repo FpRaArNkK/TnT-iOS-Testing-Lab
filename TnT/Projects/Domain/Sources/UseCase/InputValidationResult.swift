@@ -51,3 +51,36 @@ public struct TrainingInfoValidationResult: Equatable, Sendable {
         self.isNextButtonEnabled = isNextButtonEnabled
     }
 }
+
+public struct InvitationCodeValidationResult: Equatable, Sendable {
+    public let invitationCodeState: InputFieldState
+    public let isVerifyButtonEnabled: Bool
+    public let isNextButtonEnabled: Bool
+
+    public init(
+        invitationCodeState: InputFieldState,
+        isVerifyButtonEnabled: Bool,
+        isNextButtonEnabled: Bool
+    ) {
+        self.invitationCodeState = invitationCodeState
+        self.isVerifyButtonEnabled = isVerifyButtonEnabled
+        self.isNextButtonEnabled = isNextButtonEnabled
+    }
+}
+
+public struct InvitationCodeVerificationResult: Equatable, Sendable {
+    public let invitationCodeState: InputFieldState
+    public let trainerName: String?
+    public let isNextButtonEnabled: Bool
+
+    public init(
+        invitationCodeState: InputFieldState,
+        trainerName: String?,
+        isNextButtonEnabled: Bool
+    ) {
+        self.invitationCodeState = invitationCodeState
+        self.trainerName = trainerName
+        self.isNextButtonEnabled = isNextButtonEnabled
+    }
+}
+

@@ -11,7 +11,6 @@ import ComposableArchitecture
 
 import Domain
 import DesignSystem
-import DIContainer
 
 @Reducer
 public struct TraineeInvitationCodeInputFeature {
@@ -81,7 +80,6 @@ public struct TraineeInvitationCodeInputFeature {
     }
     
     @Dependency(\.traineeUseCase) private var traineeUseCase: TraineeUseCase
-    @Dependency(\.trainerRepoUseCase) private var trainerRepoUseCase
     
     public enum Action: Sendable, ViewAction {
         /// 뷰에서 발생한 액션을 처리합니다.
@@ -90,10 +88,6 @@ public struct TraineeInvitationCodeInputFeature {
         case api(APIAction)
         /// 네비게이션 여부 설정
         case setNavigating(RoutingScreen)
-        /// 다음 버튼 활성화 상태 조작
-        case updateVerificationStatus(Bool)
-        /// 트레이너 이름 설정
-        case setTrainerName(String)
         
         @CasePathable
         public enum View: Sendable, BindableAction {
@@ -120,6 +114,8 @@ public struct TraineeInvitationCodeInputFeature {
         public enum APIAction: Sendable {
             /// 초대 코드 인증하기 API
             case verifyInvitationCode(code: String)
+            /// 초대 코드 인증 결과 반영
+            case applyVerificationResult(InvitationCodeVerificationResult)
         }
     }
     
@@ -169,24 +165,30 @@ public struct TraineeInvitationCodeInputFeature {
                 switch action {
                 case .verifyInvitationCode(let code):
                     return .run { send in
-                        if let result = try? await trainerRepoUseCase.getVerifyInvitationCode(code: code), let trainerName = result.trainerName {
-                            await send(.updateVerificationStatus(result.isVerified))
-                            await send(.setTrainerName(trainerName))
+                        if let result = try? await traineeUseCase.verifyTrainerInvitationCode(code) {
+                            await send(.api(.applyVerificationResult(result)))
                         } else {
-                            await send(.updateVerificationStatus(false))
+                            await send(
+                                .api(
+                                    .applyVerificationResult(
+                                        InvitationCodeVerificationResult(
+                                            invitationCodeState: .invalid,
+                                            trainerName: nil,
+                                            isNextButtonEnabled: false
+                                        )
+                                    )
+                                )
+                            )
                         }
                     }
+
+                case .applyVerificationResult(let result):
+                    state.view_textFieldFooterText = result.isNextButtonEnabled ? "인증에 성공했습니다" : "인증에 실패했습니다"
+                    state.view_invitationCodeStatus = result.invitationCodeState.toTextFieldStatus(validValue: .valid)
+                    state.view_isNextButtonEnabled = result.isNextButtonEnabled
+                    state.trainerName = result.trainerName
+                    return .none
                 }
-                
-            case .updateVerificationStatus(let isVerified):
-                state.view_textFieldFooterText = isVerified ? "인증에 성공했습니다" : "인증에 실패했습니다"
-                state.view_invitationCodeStatus = isVerified ? .valid : .invalid
-                state.view_isNextButtonEnabled = isVerified
-                return .none
-                
-            case .setTrainerName(let name):
-                state.trainerName = name
-                return .none
                 
             case .setNavigating:
                 return .none
@@ -199,22 +201,12 @@ public struct TraineeInvitationCodeInputFeature {
 private extension TraineeInvitationCodeInputFeature {
     /// 입력값을 검증하고 상태를 업데이트
     func validateInput(_ state: inout State) -> Effect<Action> {
-        // 초대 코드가 비어있는 경우 (버튼 비활성화)
-        guard !state.invitationCode.isEmpty else {
-            state.view_textFieldFooterText = ""
-            state.view_invitationCodeStatus = .empty
-            state.view_isVerityButtonEnabled = false
-            return .none
-        }
-        state.view_invitationCodeStatus = .filled
-        
-        // 초대 코드 형식이 유효한지 검사
-        guard traineeUseCase.validateInvitationCode(state.invitationCode) else {
-            state.view_isVerityButtonEnabled = false
-            return .none
-        }
-        state.view_isVerityButtonEnabled = true
-        
+        let result: InvitationCodeValidationResult = traineeUseCase.validateInvitationCodeInput(state.invitationCode)
+        state.view_textFieldFooterText = ""
+        state.trainerName = nil
+        state.view_invitationCodeStatus = result.invitationCodeState.toTextFieldStatus(validValue: .filled)
+        state.view_isVerityButtonEnabled = result.isVerifyButtonEnabled
+        state.view_isNextButtonEnabled = result.isNextButtonEnabled
         return .none
     }
     
@@ -224,6 +216,19 @@ private extension TraineeInvitationCodeInputFeature {
         state.view_popUp = status
         state.view_isPopupPresented = status != nil
         return .none
+    }
+}
+
+private extension InputFieldState {
+    func toTextFieldStatus(validValue: TTextField.Status) -> TTextField.Status {
+        switch self {
+        case .empty:
+            return .empty
+        case .valid:
+            return validValue
+        case .invalid:
+            return .invalid
+        }
     }
 }
 

@@ -12,6 +12,8 @@ import Foundation
 public protocol TraineeUseCase {
     /// 입력 초대 코드 검증
     func validateInvitationCode(_ code: String) -> Bool
+    /// 초대 코드 입력 상태를 한 번에 계산
+    func validateInvitationCodeInput(_ code: String) -> InvitationCodeValidationResult
     /// 입력 PT 시작일 검증
     func validateStartDate(_ startDate: String) -> Bool
     /// PT 횟수 검증
@@ -22,10 +24,17 @@ public protocol TraineeUseCase {
         currentCount: String,
         totalCount: String
     ) -> TrainingInfoValidationResult
+    /// 트레이너 연결 요청을 Presentation 입력값 기준으로 정규화
+    func makeConnectTrainerRequest(
+        invitationCode: String,
+        startDate: String,
+        currentCount: String,
+        totalCount: String
+    ) -> PostConnectTrainerReqDTO?
     
     // MARK: API Call
     /// API Call - 트레이너 초대 코드 인증 API 호출
-    func verifyTrainerInvitationCode(_ code: String) async throws -> Bool
+    func verifyTrainerInvitationCode(_ code: String) async throws -> InvitationCodeVerificationResult
     /// API Call - 트레이니 - 트레이너 연결 API 호출
     func connectTrainer(_ reqDTO: PostConnectTrainerReqDTO) async throws -> ConnectionInfoEntity
 }
@@ -42,6 +51,30 @@ public struct DefaultTraineeUseCase: TraineeUseCase {
     
     public func validateInvitationCode(_ code: String) -> Bool {
         return !code.isEmpty && TraineePolicy.invitationInput.textValidation(code)
+    }
+
+    public func validateInvitationCodeInput(_ code: String) -> InvitationCodeValidationResult {
+        guard !code.isEmpty else {
+            return InvitationCodeValidationResult(
+                invitationCodeState: .empty,
+                isVerifyButtonEnabled: false,
+                isNextButtonEnabled: false
+            )
+        }
+
+        guard validateInvitationCode(code) else {
+            return InvitationCodeValidationResult(
+                invitationCodeState: .invalid,
+                isVerifyButtonEnabled: false,
+                isNextButtonEnabled: false
+            )
+        }
+
+        return InvitationCodeValidationResult(
+            invitationCodeState: .valid,
+            isVerifyButtonEnabled: true,
+            isNextButtonEnabled: false
+        )
     }
     
     public func validateStartDate(_ startDate: String) -> Bool {
@@ -94,11 +127,36 @@ public struct DefaultTraineeUseCase: TraineeUseCase {
             isNextButtonEnabled: startDateValid && currentCountValid && totalCountValid
         )
     }
+
+    public func makeConnectTrainerRequest(
+        invitationCode: String,
+        startDate: String,
+        currentCount: String,
+        totalCount: String
+    ) -> PostConnectTrainerReqDTO? {
+        guard let finishedPtCount = Int(currentCount),
+              let totalPtCount = Int(totalCount) else {
+            return nil
+        }
+
+        return PostConnectTrainerReqDTO(
+            invitationCode: invitationCode,
+            startDate: startDate.replacingOccurrences(of: "/", with: "-"),
+            totalPtCount: totalPtCount,
+            finishedPtCount: finishedPtCount
+        )
+    }
     
     // MARK: API Call
-    public func verifyTrainerInvitationCode(_ code: String) async throws -> Bool {
+    public func verifyTrainerInvitationCode(_ code: String) async throws -> InvitationCodeVerificationResult {
         let result: GetVerifyInvitationCodeResDTO = try await trainerRepository.getVerifyInvitationCode(code: code)
-        return result.isVerified
+        let trainerName: String? = result.isVerified ? result.trainerName : nil
+        let isVerified: Bool = result.isVerified && trainerName != nil
+        return InvitationCodeVerificationResult(
+            invitationCodeState: isVerified ? .valid : .invalid,
+            trainerName: isVerified ? trainerName : nil,
+            isNextButtonEnabled: isVerified
+        )
     }
     
     public func connectTrainer(_ reqDTO: PostConnectTrainerReqDTO) async throws -> ConnectionInfoEntity {
