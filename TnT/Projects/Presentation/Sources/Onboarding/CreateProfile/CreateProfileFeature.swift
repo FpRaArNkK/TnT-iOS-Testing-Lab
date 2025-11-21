@@ -105,6 +105,7 @@ public struct CreateProfileFeature {
     @Dependency(\.userUseRepoCase) private var userUseRepoCase: UserRepository
     @Dependency(\.socialLogInUseCase) private var socialLoginUseCase: SocialLoginUseCase
     @Dependency(\.keyChainManager) var keyChainManager
+    @Dependency(\.sessionStorageClient) var sessionStorageClient: SessionStorageClient
     
     public enum Action: Sendable, ViewAction {
         /// 뷰에서 발생한 액션을 처리합니다.
@@ -231,7 +232,7 @@ public struct CreateProfileFeature {
                     
                     return .run { send in
                         let result = try await userUseRepoCase.postSignUp(reqDTO, profileImage: imgData).toEntity()
-                        saveSessionId(result.sessionId)
+                        sessionStorageClient.saveSessionId(result.sessionId)
                         await send(.setNavigating(.trainerSignUpComplete(result)))
                     }
                 }
@@ -264,16 +265,6 @@ private extension CreateProfileFeature {
         state.view_textFieldStatus = result.fieldState.toTextFieldStatus(validValue: .filled)
         state.view_isNextButtonEnabled = result.isActionEnabled
         return .none
-    }
-    
-    /// 세션 값 저장
-    private func saveSessionId(_ sessionId: String?) {
-        guard let sessionId else { return }
-        do {
-            try keyChainManager.save(sessionId, for: .sessionId)
-        } catch {
-            print("로그인 정보 저장 싪패")
-        }
     }
     
     /// 팝업 상태, 표시 상태를 업데이트
