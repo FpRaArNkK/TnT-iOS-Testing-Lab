@@ -13,6 +13,8 @@ import Foundation
 public protocol UserUseCase {
     /// 개별 필드 - 사용자 이름 검증
     func validateUserName(_ name: String) -> Bool
+    /// 사용자 이름 입력 상태를 한 번에 계산
+    func validateUserNameInput(_ name: String) -> TextInputValidationResult
     /// 개별 필드 - 생년월일 검증
     func validateBirthDate(_ birthDate: String) -> Bool
     /// 개별 필드 - 키 검증
@@ -21,6 +23,8 @@ public protocol UserUseCase {
     func validateWeight(_ weight: String) -> Bool
     /// 개별 필드 - 주의사항 검증
     func validatePrecaution(_ text: String) -> Bool
+    /// 주의사항 입력 상태를 한 번에 계산
+    func validatePrecautionInput(_ text: String) -> TextInputValidationResult
     /// 이름 최대 길이 제한
     func getMaxNameLength() -> Int
     /// 주의사항 최대 길이 제한
@@ -46,6 +50,14 @@ public struct DefaultUserUseCase: UserUseCase {
     public func validateUserName(_ name: String) -> Bool {
         return !name.isEmpty && UserPolicy.userNameInput.textValidation(name)
     }
+
+    public func validateUserNameInput(_ name: String) -> TextInputValidationResult {
+        let isValid: Bool = validateUserName(name)
+        return TextInputValidationResult(
+            fieldState: name.isEmpty ? .empty : (isValid ? .valid : .invalid),
+            isActionEnabled: isValid
+        )
+    }
     
     public func validateBirthDate(_ birthDate: String) -> Bool {
         return birthDate.isEmpty || UserPolicy.birthDateInput.textValidation(birthDate)
@@ -61,6 +73,14 @@ public struct DefaultUserUseCase: UserUseCase {
     
     public func validatePrecaution(_ text: String) -> Bool {
         return UserPolicy.precautionInput.textValidation(text)
+    }
+
+    public func validatePrecautionInput(_ text: String) -> TextInputValidationResult {
+        let isValid: Bool = !text.isEmpty && validatePrecaution(text)
+        return TextInputValidationResult(
+            fieldState: text.isEmpty ? .empty : (isValid ? .valid : .invalid),
+            isActionEnabled: isValid
+        )
     }
     
     public func getMaxNameLength() -> Int {

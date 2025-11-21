@@ -154,13 +154,9 @@ public struct TraineePrecautionInputFeature {
 private extension TraineePrecautionInputFeature {
     /// 텍스트 에디터 입력값을 검증하고 상태를 업데이트
     func validateInput(_ state: inout State) -> Effect<Action> {
-        guard !state.precaution.isEmpty, userUseCase.validatePrecaution(state.precaution) else {
-            state.view_editorStatus = state.precaution.isEmpty ? .empty : .invalid
-            state.view_isNextButtonEnabled = false
-            return .none
-        }
-        state.view_editorStatus = .filled
-        state.view_isNextButtonEnabled = true
+        let result: TextInputValidationResult = userUseCase.validatePrecautionInput(state.precaution)
+        state.view_editorStatus = result.fieldState.toTextEditorStatus(validValue: .filled)
+        state.view_isNextButtonEnabled = result.isActionEnabled
         return .none
     }
     
@@ -171,6 +167,19 @@ private extension TraineePrecautionInputFeature {
             try keyChainManager.save(sessionId, for: .sessionId)
         } catch {
             print("로그인 정보 저장 싪패")
+        }
+    }
+}
+
+private extension InputFieldState {
+    func toTextEditorStatus(validValue: TTextEditor.Status) -> TTextEditor.Status {
+        switch self {
+        case .empty:
+            return .empty
+        case .valid:
+            return validValue
+        case .invalid:
+            return .invalid
         }
     }
 }

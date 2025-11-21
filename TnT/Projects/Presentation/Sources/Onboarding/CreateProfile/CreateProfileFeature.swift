@@ -260,14 +260,9 @@ public struct CreateProfileFeature {
 private extension CreateProfileFeature {
     /// 사용자 입력값을 검증하고 상태를 업데이트합니다.
     func validate(_ state: inout State) -> Effect<Action> {
-        guard !state.userName.isEmpty, userUseCase.validateUserName(state.userName) else {
-            state.view_textFieldStatus = state.userName.isEmpty ? .empty : .invalid
-            state.view_isNextButtonEnabled = false
-            return .none
-        }
-        
-        state.view_textFieldStatus = .filled
-        state.view_isNextButtonEnabled = true
+        let result: TextInputValidationResult = userUseCase.validateUserNameInput(state.userName)
+        state.view_textFieldStatus = result.fieldState.toTextFieldStatus(validValue: .filled)
+        state.view_isNextButtonEnabled = result.isActionEnabled
         return .none
     }
     
@@ -287,6 +282,19 @@ private extension CreateProfileFeature {
         state.view_popUp = status
         state.view_isPopUpPresented = status != nil
         return .none
+    }
+}
+
+private extension InputFieldState {
+    func toTextFieldStatus(validValue: TTextField.Status) -> TTextField.Status {
+        switch self {
+        case .empty:
+            return .empty
+        case .valid:
+            return validValue
+        case .invalid:
+            return .invalid
+        }
     }
 }
 

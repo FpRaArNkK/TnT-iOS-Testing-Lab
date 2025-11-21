@@ -33,6 +33,27 @@ final class UserValidationUseCaseTests: XCTestCase {
         XCTAssertFalse(sut.validateUserName("철수123"))
     }
 
+    func test_userNameInput_returnsEmptyStateAndDisablesAction_whenInputIsEmpty() {
+        let result: TextInputValidationResult = sut.validateUserNameInput("")
+
+        XCTAssertEqual(result.fieldState, .empty)
+        XCTAssertFalse(result.isActionEnabled)
+    }
+
+    func test_userNameInput_returnsValidStateAndEnablesAction_whenInputPassesPolicy() {
+        let result: TextInputValidationResult = sut.validateUserNameInput("김철수")
+
+        XCTAssertEqual(result.fieldState, .valid)
+        XCTAssertTrue(result.isActionEnabled)
+    }
+
+    func test_userNameInput_returnsInvalidStateAndDisablesAction_whenInputFailsPolicy() {
+        let result: TextInputValidationResult = sut.validateUserNameInput("김철수123")
+
+        XCTAssertEqual(result.fieldState, .invalid)
+        XCTAssertFalse(result.isActionEnabled)
+    }
+
     func test_birthDate_allowsEmptyInput() {
         XCTAssertTrue(sut.validateBirthDate(""))
     }
@@ -83,6 +104,29 @@ final class UserValidationUseCaseTests: XCTestCase {
 
     func test_precaution_rejectsTextLongerThanConfiguredMaximumLength() {
         XCTAssertFalse(sut.validatePrecaution(String(repeating: "a", count: sut.getPrecautionMaxLength() + 1)))
+    }
+
+    func test_precautionInput_returnsEmptyStateAndDisablesAction_whenInputIsEmpty() {
+        let result: TextInputValidationResult = sut.validatePrecautionInput("")
+
+        XCTAssertEqual(result.fieldState, .empty)
+        XCTAssertFalse(result.isActionEnabled)
+    }
+
+    func test_precautionInput_returnsValidStateAndEnablesAction_whenInputPassesPolicy() {
+        let result: TextInputValidationResult = sut.validatePrecautionInput("무릎 통증이 있어요")
+
+        XCTAssertEqual(result.fieldState, .valid)
+        XCTAssertTrue(result.isActionEnabled)
+    }
+
+    func test_precautionInput_returnsInvalidStateAndDisablesAction_whenInputExceedsLimit() {
+        let result: TextInputValidationResult = sut.validatePrecautionInput(
+            String(repeating: "a", count: sut.getPrecautionMaxLength() + 1)
+        )
+
+        XCTAssertEqual(result.fieldState, .invalid)
+        XCTAssertFalse(result.isActionEnabled)
     }
 
     func test_userName_maxLength_is15Characters() {

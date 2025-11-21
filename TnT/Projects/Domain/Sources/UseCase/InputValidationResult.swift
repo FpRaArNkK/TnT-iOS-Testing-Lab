@@ -84,3 +84,15 @@ public struct InvitationCodeVerificationResult: Equatable, Sendable {
     }
 }
 
+public struct TextInputValidationResult: Equatable, Sendable {
+    public let fieldState: InputFieldState
+    public let isActionEnabled: Bool
+
+    public init(
+        fieldState: InputFieldState,
+        isActionEnabled: Bool
+    ) {
+        self.fieldState = fieldState
+        self.isActionEnabled = isActionEnabled
+    }
+}
