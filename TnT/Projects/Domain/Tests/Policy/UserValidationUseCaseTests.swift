@@ -88,4 +88,30 @@ final class UserValidationUseCaseTests: XCTestCase {
     func test_userName_maxLength_is15Characters() {
         XCTAssertEqual(sut.getMaxNameLength(), 15)
     }
+
+    func test_basicInfo_allowsEmptyOptionalFields() {
+        let result: BasicInfoValidationResult = sut.validateBasicInfo(
+            birthDate: "",
+            height: "",
+            weight: ""
+        )
+
+        XCTAssertEqual(result.birthDateState, .empty)
+        XCTAssertEqual(result.heightState, .empty)
+        XCTAssertEqual(result.weightState, .empty)
+        XCTAssertTrue(result.isNextButtonEnabled)
+    }
+
+    func test_basicInfo_marksOnlyInvalidFieldsAsInvalid() {
+        let result: BasicInfoValidationResult = sut.validateBasicInfo(
+            birthDate: "2025/13/40",
+            height: "17",
+            weight: "70.5"
+        )
+
+        XCTAssertEqual(result.birthDateState, .invalid)
+        XCTAssertEqual(result.heightState, .invalid)
+        XCTAssertEqual(result.weightState, .valid)
+        XCTAssertFalse(result.isNextButtonEnabled)
+    }
 }

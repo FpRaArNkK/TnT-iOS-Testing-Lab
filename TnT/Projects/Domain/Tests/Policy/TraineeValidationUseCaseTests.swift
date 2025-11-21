@@ -63,4 +63,29 @@ final class TraineeValidationUseCaseTests: XCTestCase {
     func test_ptCount_rejectsNonIntegerInput() {
         XCTAssertFalse(sut.validatePtCount("1.5"))
     }
+
+    func test_trainingInfo_requiresValidDateAndCounts() {
+        let result: TrainingInfoValidationResult = sut.validateTrainingInfo(
+            startDate: "2025/01/17",
+            currentCount: "4",
+            totalCount: "10"
+        )
+
+        XCTAssertEqual(result.startDateState, .valid)
+        XCTAssertEqual(result.currentCountState, .valid)
+        XCTAssertEqual(result.totalCountState, .valid)
+        XCTAssertTrue(result.isNextButtonEnabled)
+    }
+
+    func test_trainingInfo_marksCountsInvalidWhenCurrentExceedsTotal() {
+        let result: TrainingInfoValidationResult = sut.validateTrainingInfo(
+            startDate: "2025/01/17",
+            currentCount: "11",
+            totalCount: "10"
+        )
+
+        XCTAssertEqual(result.currentCountState, .invalid)
+        XCTAssertEqual(result.totalCountState, .invalid)
+        XCTAssertFalse(result.isNextButtonEnabled)
+    }
 }
