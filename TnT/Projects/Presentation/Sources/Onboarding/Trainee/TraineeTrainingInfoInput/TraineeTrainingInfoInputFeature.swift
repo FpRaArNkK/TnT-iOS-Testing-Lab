@@ -171,25 +171,19 @@ private extension TraineeTrainingInfoInputFeature {
     /// 개별 필드의 입력값을 검증하고 상태를 업데이트
     func validateInput(_ state: inout State, field: FocusField?) -> Effect<Action> {
         guard let field else { return .none }
+        let result: TrainingInfoValidationResult = traineeUseCase.validateTrainingInfo(
+            startDate: state.startDate,
+            currentCount: state.currentCount,
+            totalCount: state.totalCount
+        )
+
         switch field {
         case .startDate:
-            guard !state.startDate.isEmpty, traineeUseCase.validateStartDate(state.startDate) else {
-                state.view_startDateStatus = state.startDate.isEmpty ? .empty : .invalid
-                return self.validateAllFields(&state)
-            }
-            state.view_startDateStatus = .filled
+            state.view_startDateStatus = result.startDateState.toTextFieldStatus()
         case .currentCount:
-            guard !state.currentCount.isEmpty, traineeUseCase.validatePtCount(state.currentCount) else {
-                state.view_currentCountStatus = state.currentCount.isEmpty ? .empty : .invalid
-                return self.validateAllFields(&state)
-            }
-            state.view_currentCountStatus = .filled
+            state.view_currentCountStatus = result.currentCountState.toTextFieldStatus()
         case .totalCount:
-            guard !state.totalCount.isEmpty, traineeUseCase.validatePtCount(state.totalCount) else {
-                state.view_totalCountStatus = state.totalCount.isEmpty ? .empty : .invalid
-                return self.validateAllFields(&state)
-            }
-            state.view_totalCountStatus = .filled
+            state.view_totalCountStatus = result.totalCountState.toTextFieldStatus()
         }
                 
         return self.validateAllFields(&state)
@@ -197,18 +191,30 @@ private extension TraineeTrainingInfoInputFeature {
     
     /// 모든 필드의 상태를 검증하여 "다음" 버튼 활성화 여부를 결정
     func validateAllFields(_ state: inout State) -> Effect<Action> {
-        if let currentCount = Int(state.currentCount), let totalCount = Int(state.totalCount), currentCount > totalCount {
-            state.view_currentCountStatus = .invalid
-            state.view_totalCountStatus = .invalid
-            return .none
-        }
-        
-        let dateValid: Bool = !state.startDate.isEmpty && state.view_startDateStatus != .invalid
-        let currentCountValid: Bool = !state.currentCount.isEmpty && state.view_currentCountStatus != .invalid
-        let totalCountValid: Bool = !state.totalCount.isEmpty && state.view_totalCountStatus != .invalid
+        let result: TrainingInfoValidationResult = traineeUseCase.validateTrainingInfo(
+            startDate: state.startDate,
+            currentCount: state.currentCount,
+            totalCount: state.totalCount
+        )
 
-        state.view_isNextButtonEnabled = dateValid && currentCountValid && totalCountValid
+        state.view_startDateStatus = result.startDateState.toTextFieldStatus()
+        state.view_currentCountStatus = result.currentCountState.toTextFieldStatus()
+        state.view_totalCountStatus = result.totalCountState.toTextFieldStatus()
+        state.view_isNextButtonEnabled = result.isNextButtonEnabled
         return .none
+    }
+}
+
+private extension InputFieldState {
+    func toTextFieldStatus() -> TTextField.Status {
+        switch self {
+        case .empty:
+            return .empty
+        case .valid:
+            return .filled
+        case .invalid:
+            return .invalid
+        }
     }
 }
 

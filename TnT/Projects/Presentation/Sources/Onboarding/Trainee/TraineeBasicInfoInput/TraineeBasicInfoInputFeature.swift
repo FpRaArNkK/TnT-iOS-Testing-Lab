@@ -148,37 +148,49 @@ private extension TraineeBasicInfoInputFeature {
     /// 개별 필드의 입력값을 검증하고 상태를 업데이트
     func validateInput(_ state: inout State, field: FocusField?) -> Effect<Action> {
         guard let field else { return .none }
+        let result: BasicInfoValidationResult = userUseCase.validateBasicInfo(
+            birthDate: state.birthDate,
+            height: state.height,
+            weight: state.weight
+        )
+
         switch field {
         case .birthDate:
-            guard !state.birthDate.isEmpty, userUseCase.validateBirthDate(state.birthDate) else {
-                state.view_birthDateStatus = state.birthDate.isEmpty ? .empty : .invalid
-                return self.validateAllFields(&state)
-            }
-            state.view_birthDateStatus = .filled
+            state.view_birthDateStatus = result.birthDateState.toTextFieldStatus()
         case .height:
-            guard !state.height.isEmpty, userUseCase.validateHeight(state.height) else {
-                state.view_heightStatus = state.height.isEmpty ? .empty : .invalid
-                return self.validateAllFields(&state)
-            }
-            state.view_heightStatus = .filled
+            state.view_heightStatus = result.heightState.toTextFieldStatus()
         case .weight:
-            guard !state.weight.isEmpty, userUseCase.validateWeight(state.weight) else {
-                state.view_weightStatus = state.weight.isEmpty ? .empty : .invalid
-                return self.validateAllFields(&state)
-            }
-            state.view_weightStatus = .filled
+            state.view_weightStatus = result.weightState.toTextFieldStatus()
         }
-        
+
         return self.validateAllFields(&state)
     }
     
     /// 모든 필드의 상태를 검증하여 "다음" 버튼 활성화 여부를 결정
     func validateAllFields(_ state: inout State) -> Effect<Action> {
-        let dateValid: Bool = state.birthDate.isEmpty || state.view_birthDateStatus == .filled
-        let heightValid: Bool = !state.height.isEmpty || state.view_heightStatus != .invalid
-        let weightValid: Bool = !state.weight.isEmpty || state.view_weightStatus != .invalid
+        let result: BasicInfoValidationResult = userUseCase.validateBasicInfo(
+            birthDate: state.birthDate,
+            height: state.height,
+            weight: state.weight
+        )
 
-        state.view_isNextButtonEnabled = dateValid && heightValid && weightValid
+        state.view_birthDateStatus = result.birthDateState.toTextFieldStatus()
+        state.view_heightStatus = result.heightState.toTextFieldStatus()
+        state.view_weightStatus = result.weightState.toTextFieldStatus()
+        state.view_isNextButtonEnabled = result.isNextButtonEnabled
         return .none
+    }
+}
+
+private extension InputFieldState {
+    func toTextFieldStatus() -> TTextField.Status {
+        switch self {
+        case .empty:
+            return .empty
+        case .valid:
+            return .filled
+        case .invalid:
+            return .invalid
+        }
     }
 }
