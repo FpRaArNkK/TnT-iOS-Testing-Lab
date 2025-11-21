@@ -269,19 +269,15 @@ public struct TrainerAddPTSessionFeature {
                     }
                     
                 case .registerPTSession:
-                    guard let startDate = combinedDietDateTime(date: state.ptDate, time: state.startTime)?.toString(format: .ISO8601),
-                          let endDate = combinedDietDateTime(date: state.ptDate, time: state.endTime)?.toString(format: .ISO8601),
-                          let traineeId = state.trainee?.id
-                    else { return .none }
+                    guard let request: PostLessonReqDTO = TrainerSessionDraftValidator.makeRequest(
+                        date: state.ptDate,
+                        startTime: state.startTime,
+                        endTime: state.endTime,
+                        traineeId: state.trainee?.id
+                    ) else { return .none }
                     
                     return .run { send in
-                        let _ = try await trainerRepoUseCase.postLesson(
-                            reqDTO: .init(
-                                start: startDate,
-                                end: endDate,
-                                traineeId: traineeId
-                            )
-                        )
+                        let _ = try await trainerRepoUseCase.postLesson(reqDTO: request)
                         await send(.setPopUp(.sessionAdded))
                     }
                 }
@@ -304,14 +300,16 @@ public struct TrainerAddPTSessionFeature {
 private extension TrainerAddPTSessionFeature {
     /// 메모 필드 상태 검증
     func validateMemo(_ memo: String) -> TTextEditor.Status {
-        guard !memo.isEmpty else { return .empty }
-        return memo.count > 30 ? .invalid : .filled
-    }
-    
-    /// 시작 시간 종료 시간 필드 상태 검증
-    func validateTimes(startTime: Date?, endTime: Date?) -> TTextField.Status? {
-        guard let startTime, let endTime else { return nil }
-        return startTime < endTime ? .filled : .invalid
+        TrainerSessionDraftValidator
+            .validate(
+                hasTrainee: false,
+                hasDate: false,
+                startTime: nil,
+                endTime: nil,
+                memo: memo
+            )
+            .memoState
+            .toTextEditorStatus(validValue: .filled)
     }
     
     /// 시작시간 종료시간 업데이트
@@ -334,25 +332,39 @@ private extension TrainerAddPTSessionFeature {
             return
         }
         
-        if let start = state.startTime, let end = state.endTime,
-           let status = self.validateTimes(startTime: start, endTime: end) {
-            state.view_startTimeStatus = status
-            state.view_endTimeStatus = status
+        if state.startTime != nil || state.endTime != nil {
+            let timeState: InputFieldState = TrainerSessionDraftValidator
+                .validate(
+                    hasTrainee: false,
+                    hasDate: false,
+                    startTime: state.startTime,
+                    endTime: state.endTime,
+                    memo: ""
+                )
+                .timeState
+
+            state.view_startTimeStatus = timeState.toTextFieldStatus(validValue: .filled)
+            state.view_endTimeStatus = timeState.toTextFieldStatus(validValue: .filled)
         }
     }
     
     /// 모든 필드의 상태를 검증하여 "다음" 버튼 활성화 여부를 결정
     func validateAllFields(_ state: inout State) -> Effect<Action> {
-        state.view_isSubmitButtonEnabled = false
-        
-        guard state.trainee != nil && state.ptDate != nil && state.startTime != nil && state.endTime != nil else { return .none }
-        
-        guard let status = self.validateTimes(startTime: state.startTime, endTime: state.endTime), status == .filled else { return .none }
-        
-        let memoStatus = self.validateMemo(state.memo)
-        guard memoStatus == .filled || memoStatus == .empty else { return .none }
-        
-        state.view_isSubmitButtonEnabled = true
+        let result: TrainerSessionDraftValidationResult = TrainerSessionDraftValidator.validate(
+            hasTrainee: state.trainee != nil,
+            hasDate: state.ptDate != nil,
+            startTime: state.startTime,
+            endTime: state.endTime,
+            memo: state.memo
+        )
+
+        state.view_memoStatus = result.memoState.toTextEditorStatus(validValue: .filled)
+        state.view_isSubmitButtonEnabled = result.isSubmitEnabled
+
+        if state.startTime != nil || state.endTime != nil {
+            state.view_startTimeStatus = result.timeState.toTextFieldStatus(validValue: .filled)
+            state.view_endTimeStatus = result.timeState.toTextFieldStatus(validValue: .filled)
+        }
         return .none
     }
     
@@ -364,22 +376,29 @@ private extension TrainerAddPTSessionFeature {
         return .none
     }
     
-    /// date와 time을 결합하여 최종 `Date`를 생성
-    func combinedDietDateTime(date: Date?, time: Date?) -> Date? {
-        guard let date = date, let time = time else { return nil }
-        
-        let calendar = Calendar.current
-        let dateComponents = calendar.dateComponents([.year, .month, .day], from: date)
-        let timeComponents = calendar.dateComponents([.hour, .minute, .second], from: time)
-        
-        return calendar.date(from: DateComponents(
-            year: dateComponents.year,
-            month: dateComponents.month,
-            day: dateComponents.day,
-            hour: timeComponents.hour,
-            minute: timeComponents.minute,
-            second: timeComponents.second
-        ))
+}
+
+private extension InputFieldState {
+    func toTextFieldStatus(validValue: TTextField.Status) -> TTextField.Status {
+        switch self {
+        case .empty:
+            return .empty
+        case .valid:
+            return validValue
+        case .invalid:
+            return .invalid
+        }
+    }
+
+    func toTextEditorStatus(validValue: TTextEditor.Status) -> TTextEditor.Status {
+        switch self {
+        case .empty:
+            return .empty
+        case .valid:
+            return validValue
+        case .invalid:
+            return .invalid
+        }
     }
 }
 
