@@ -61,7 +61,7 @@ public struct TrainerMypageFeature {
     
     @Dependency(\.userUseCase) private var userUseCase: UserUseCase
     @Dependency(\.userUseRepoCase) private var userUseRepoCase: UserRepository
-    @Dependency(\.keyChainManager) private var keyChainManager
+    @Dependency(\.sessionStorageClient) private var sessionStorageClient
     
     public enum Action: Sendable, ViewAction {
         /// 뷰에서 발생한 액션을 처리합니다.
@@ -189,15 +189,15 @@ public struct TrainerMypageFeature {
                 switch action {
                 case .logout:
                     return .run { send in
-                        let result = try await userUseRepoCase.postLogout()
-                        try keyChainManager.delete(.sessionId)
+                        let _ = try await userUseRepoCase.postLogout()
+                        try sessionStorageClient.deleteSessionId()
                         await send(.setPopUpStatus(.logoutCompleted))
                     }
                     
                 case .withdraw:
                     return .run { send in
-                        let result = try await userUseRepoCase.postWithdrawal()
-                        try keyChainManager.delete(.sessionId)
+                        let _ = try await userUseRepoCase.postWithdrawal()
+                        try sessionStorageClient.deleteSessionId()
                         await send(.setPopUpStatus(.withdrawCompleted))
                     }
                     
