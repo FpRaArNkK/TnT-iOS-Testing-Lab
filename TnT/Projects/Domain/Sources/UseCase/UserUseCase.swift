@@ -25,6 +25,12 @@ public protocol UserUseCase {
     func getMaxNameLength() -> Int
     /// 주의사항 최대 길이 제한
     func getPrecautionMaxLength() -> Int
+    /// 트레이니 기본 정보 입력 상태를 한 번에 계산
+    func validateBasicInfo(
+        birthDate: String,
+        height: String,
+        weight: String
+    ) -> BasicInfoValidationResult
 }
 
 // MARK: - Default 구현체
@@ -63,6 +69,38 @@ public struct DefaultUserUseCase: UserUseCase {
     
     public func getPrecautionMaxLength() -> Int {
         return UserPolicy.maxPrecautionLength
+    }
+
+    public func validateBasicInfo(
+        birthDate: String,
+        height: String,
+        weight: String
+    ) -> BasicInfoValidationResult {
+        let birthDateState: InputFieldState = {
+            guard !birthDate.isEmpty else { return .empty }
+            return validateBirthDate(birthDate) ? .valid : .invalid
+        }()
+
+        let heightState: InputFieldState = {
+            guard !height.isEmpty else { return .empty }
+            return validateHeight(height) ? .valid : .invalid
+        }()
+
+        let weightState: InputFieldState = {
+            guard !weight.isEmpty else { return .empty }
+            return validateWeight(weight) ? .valid : .invalid
+        }()
+
+        let birthDateValid: Bool = birthDate.isEmpty || birthDateState == .valid
+        let heightValid: Bool = height.isEmpty || heightState == .valid
+        let weightValid: Bool = weight.isEmpty || weightState == .valid
+
+        return BasicInfoValidationResult(
+            birthDateState: birthDateState,
+            heightState: heightState,
+            weightState: weightState,
+            isNextButtonEnabled: birthDateValid && heightValid && weightValid
+        )
     }
 }
 

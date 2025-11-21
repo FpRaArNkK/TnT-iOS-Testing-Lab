@@ -16,6 +16,12 @@ public protocol TraineeUseCase {
     func validateStartDate(_ startDate: String) -> Bool
     /// PT 횟수 검증
     func validatePtCount(_ count: String) -> Bool
+    /// 트레이니 수업 정보 입력 상태를 한 번에 계산
+    func validateTrainingInfo(
+        startDate: String,
+        currentCount: String,
+        totalCount: String
+    ) -> TrainingInfoValidationResult
     
     // MARK: API Call
     /// API Call - 트레이너 초대 코드 인증 API 호출
@@ -44,6 +50,49 @@ public struct DefaultTraineeUseCase: TraineeUseCase {
     
     public func validatePtCount(_ count: String) -> Bool {
         return !count.isEmpty && TraineePolicy.ptCountInput.textValidation(count)
+    }
+
+    public func validateTrainingInfo(
+        startDate: String,
+        currentCount: String,
+        totalCount: String
+    ) -> TrainingInfoValidationResult {
+        let startDateState: InputFieldState = {
+            guard !startDate.isEmpty else { return .empty }
+            return validateStartDate(startDate) ? .valid : .invalid
+        }()
+
+        let currentCountState: InputFieldState = {
+            guard !currentCount.isEmpty else { return .empty }
+            return validatePtCount(currentCount) ? .valid : .invalid
+        }()
+
+        let totalCountState: InputFieldState = {
+            guard !totalCount.isEmpty else { return .empty }
+            return validatePtCount(totalCount) ? .valid : .invalid
+        }()
+
+        if let current = Int(currentCount),
+           let total = Int(totalCount),
+           current > total {
+            return TrainingInfoValidationResult(
+                startDateState: startDateState,
+                currentCountState: .invalid,
+                totalCountState: .invalid,
+                isNextButtonEnabled: false
+            )
+        }
+
+        let startDateValid: Bool = !startDate.isEmpty && startDateState == .valid
+        let currentCountValid: Bool = !currentCount.isEmpty && currentCountState == .valid
+        let totalCountValid: Bool = !totalCount.isEmpty && totalCountState == .valid
+
+        return TrainingInfoValidationResult(
+            startDateState: startDateState,
+            currentCountState: currentCountState,
+            totalCountState: totalCountState,
+            isNextButtonEnabled: startDateValid && currentCountValid && totalCountValid
+        )
     }
     
     // MARK: API Call
