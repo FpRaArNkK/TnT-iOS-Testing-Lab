@@ -1,0 +1,42 @@
+//
+//  SessionStorageClient.swift
+//  DIContainer
+//
+//  Created by 박민서 on 11/21/25.
+//  Copyright © 2025 yapp25thTeamTnT. All rights reserved.
+//
+
+import Dependencies
+
+import Data
+
+public struct SessionStorageClient: Sendable {
+    public var readSessionId: @Sendable () throws -> String?
+    public var deleteSessionId: @Sendable () throws -> Void
+
+    public init(
+        readSessionId: @escaping @Sendable () throws -> String?,
+        deleteSessionId: @escaping @Sendable () throws -> Void
+    ) {
+        self.readSessionId = readSessionId
+        self.deleteSessionId = deleteSessionId
+    }
+}
+
+private enum SessionStorageClientKey: DependencyKey {
+    static let liveValue: SessionStorageClient = .init(
+        readSessionId: {
+            try keyChainManager.read(for: .sessionId)
+        },
+        deleteSessionId: {
+            try keyChainManager.delete(.sessionId)
+        }
+    )
+}
+
+public extension DependencyValues {
+    var sessionStorageClient: SessionStorageClient {
+        get { self[SessionStorageClientKey.self] }
+        set { self[SessionStorageClientKey.self] = newValue }
+    }
+}

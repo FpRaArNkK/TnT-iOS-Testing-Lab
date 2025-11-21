@@ -108,7 +108,7 @@ public struct AppFlowCoordinatorFeature {
     }
     
     @Dependency(\.userUseRepoCase) private var userUseCaseRepo: UserRepository
-    @Dependency(\.keyChainManager) private var keyChainManager
+    @Dependency(\.sessionStorageClient) private var sessionStorageClient
     
     public init() {}
 
@@ -174,7 +174,7 @@ public struct AppFlowCoordinatorFeature {
                 }
                 
             case .checkSessionInfo:
-                let session: String? = try? keyChainManager.read(for: .sessionId)
+                let session: String? = try? sessionStorageClient.readSessionId()
                 switch SessionBootstrapPolicy.plan(hasStoredSession: session != nil) {
                 case .requiresSessionCheck:
                     return .send(.api(.checkSession))
@@ -185,7 +185,7 @@ public struct AppFlowCoordinatorFeature {
             case let .applySessionBootstrap(decision):
                 return .run { send in
                     if decision.shouldDeleteStoredSession {
-                        try? keyChainManager.delete(.sessionId)
+                        try? sessionStorageClient.deleteSessionId()
                     }
                     await send(
                         .updateUserInfo(
