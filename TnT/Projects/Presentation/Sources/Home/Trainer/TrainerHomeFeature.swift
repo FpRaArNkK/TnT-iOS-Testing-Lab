@@ -74,8 +74,6 @@ public struct TrainerHomeFeature {
         }
     }
     
-    @Dependency(\.userUseRepoCase) private var userUseRepoCase: UserRepository
-    @Dependency(\.traineeUseCase) private var traineeUseCase: TraineeUseCase
     @Dependency(\.trainerRepoUseCase) private var trainerRepoUseCase: TrainerRepository
     
     public enum Action: Sendable, ViewAction {
@@ -102,8 +100,8 @@ public struct TrainerHomeFeature {
             case tapPopUpConnectButton
             /// 화면이 표시될 때
             case onAppear
-            /// 화면이 표시될 때 - 세션 체크 이후
-            case onAppearAfterSessionCheck(isConnected: Bool)
+            /// 화면 진입 시 현재 연결 상태 적용
+            case applyConnectionStateOnAppear(isConnected: Bool)
             /// events 타입에 맞춰서 달력 스케줄 캐수 표시 데이터 계산
             case fetchMonthlyLessons(year: Int, month: Int)
             /// 달력 스케줄 캐수 표시 데이터 업데이트
@@ -191,13 +189,9 @@ public struct TrainerHomeFeature {
                     return .send(.setNavigating(.checkTrainerInvitationCode))
                     
                 case .onAppear:
-                    return .run { send in
-                        if let result = try? await userUseRepoCase.getSessionCheck() {
-                            await send(.view(.onAppearAfterSessionCheck(isConnected: result.isConnected)))
-                        }
-                    }
+                    return .send(.view(.applyConnectionStateOnAppear(isConnected: state.isConnected)))
                     
-                case .onAppearAfterSessionCheck(let isConnected):
+                case .applyConnectionStateOnAppear(let isConnected):
                     state.$isConnected.withLock { $0 = isConnected }
                     let year: Int = Calendar.current.component(.year, from: state.selectedDate)
                     let month: Int = Calendar.current.component(.month, from: state.selectedDate)

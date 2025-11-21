@@ -76,8 +76,6 @@ public struct TraineeHomeFeature {
         }
     }
     
-    @Dependency(\.userUseRepoCase) private var userUseRepoCase: UserRepository
-    @Dependency(\.traineeUseCase) private var traineeUseCase: TraineeUseCase
     @Dependency(\.traineeRepoUseCase) private var traineeRepoUseCase: TraineeRepository
     
     public enum Action: Equatable, Sendable, ViewAction {
@@ -91,8 +89,8 @@ public struct TraineeHomeFeature {
         case setContent(session: WorkoutListItemEntity?, records: [RecordListItemEntity])
         /// 팝업 표시 처리
         case showPopUp
-        /// 화면이 표시될 때 - 세션 체크 이후
-        case onAppearAfterSessionCheck(isConnected: Bool)
+        /// 화면 진입 시 현재 연결 상태 적용
+        case applyConnectionStateOnAppear(isConnected: Bool)
         /// 네비게이션 여부 설정
         case setNavigating(RoutingScreen)
         
@@ -209,11 +207,7 @@ public struct TraineeHomeFeature {
                     return .send(.setNavigating(.traineeInvitationCodeInput))
                     
                 case .onAppear:
-                    return .run { send in
-                        if let result = try? await userUseRepoCase.getSessionCheck() {
-                            await send(.onAppearAfterSessionCheck(isConnected: result.isConnected))
-                        }
-                    }
+                    return .send(.applyConnectionStateOnAppear(isConnected: state.isConnected))
                 }
                 
             case .api(let action):
@@ -260,7 +254,7 @@ public struct TraineeHomeFeature {
                 state.view_isPopUpPresented = !hidePopUp
                 return .none
                 
-            case .onAppearAfterSessionCheck(let isConnected):
+            case .applyConnectionStateOnAppear(let isConnected):
                 state.$isConnected.withLock { $0 = isConnected }
                 return .concatenate(
                     .send(.showPopUp),
