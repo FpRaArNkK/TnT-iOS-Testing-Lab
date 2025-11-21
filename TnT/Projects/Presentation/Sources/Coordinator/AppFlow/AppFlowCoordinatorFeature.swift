@@ -63,6 +63,8 @@ public struct AppFlowCoordinatorFeature {
         case api(APIAction)
         /// 저장 세션 정보 확인
         case checkSessionInfo
+        /// 세션 bootstrap 결정 적용
+        case applySessionBootstrap(SessionBootstrapDecision)
         /// 현재 유저 정보 업데이트
         case updateUserInfo(type: UserType?, isConnected: Bool)
         /// 스플래시 표시 종료 시
@@ -163,29 +165,35 @@ public struct AppFlowCoordinatorFeature {
                 switch action {
                 case .checkSession:
                     return .run { send in
-                        guard let result = try? await userUseCaseRepo.getSessionCheck() else {
-                            try keyChainManager.delete(.sessionId)
-                            await send(.updateUserInfo(type: nil, isConnected: false))
-                            return
-                        }
-                        
-                        switch result.memberType {
-                        case .trainer:
-                            await send(.updateUserInfo(type: .trainer, isConnected: result.isConnected))
-                        case .trainee:
-                            await send(.updateUserInfo(type: .trainee, isConnected: result.isConnected))
-                        default:
-                            try keyChainManager.delete(.sessionId)
-                            await send(.updateUserInfo(type: nil, isConnected: false))
-                        }
+                        let result: GetSessionCheckResDTO? = try? await userUseCaseRepo.getSessionCheck()
+                        let decision: SessionBootstrapDecision = SessionBootstrapPolicy.resolve(
+                            sessionCheck: result
+                        )
+                        await send(.applySessionBootstrap(decision))
                     }
                 }
                 
             case .checkSessionInfo:
                 let session: String? = try? keyChainManager.read(for: .sessionId)
-                return session != nil
-                ? .send(.api(.checkSession))
-                : .send(.updateUserInfo(type: nil, isConnected: false))
+                switch SessionBootstrapPolicy.plan(hasStoredSession: session != nil) {
+                case .requiresSessionCheck:
+                    return .send(.api(.checkSession))
+                case .complete(let decision):
+                    return .send(.applySessionBootstrap(decision))
+                }
+
+            case let .applySessionBootstrap(decision):
+                return .run { send in
+                    if decision.shouldDeleteStoredSession {
+                        try? keyChainManager.delete(.sessionId)
+                    }
+                    await send(
+                        .updateUserInfo(
+                            type: decision.userType,
+                            isConnected: decision.isConnected
+                        )
+                    )
+                }
                 
             case let .updateUserInfo(userType, isConnected):
                 state.$isConnected.withLock { $0 = isConnected }
