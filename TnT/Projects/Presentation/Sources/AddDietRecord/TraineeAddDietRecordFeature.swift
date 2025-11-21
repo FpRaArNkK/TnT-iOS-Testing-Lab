@@ -269,15 +269,15 @@ public struct TraineeAddDietRecordFeature {
             case .api(let action):
                 switch action {
                 case .registerDietRecord:
-                    guard let date = combinedDietDateTime(date: state.dietDate, time: state.dietTime)?.toString(format: .ISO8601),
-                          let dietType = state.dietType?.rawValue else { return .none }
+                    guard let request: PostTraineeDietRecordReqDTO = DietRecordDraftValidator.makeRequest(
+                        dietDate: state.dietDate,
+                        dietTime: state.dietTime,
+                        dietType: state.dietType,
+                        dietInfo: state.dietInfo
+                    ) else { return .none }
                     return .run { [state] send in
                         let result = try await traineeRepoUseCase.postTraineeDietRecord(
-                            .init(
-                                date: date,
-                                dietType: dietType,
-                                memo: state.dietInfo
-                            ),
+                            request,
                             imgData: state.dietImageData
                         )
                         await send(.setPopUp(.dietAdded))
@@ -311,24 +311,28 @@ public struct TraineeAddDietRecordFeature {
 private extension TraineeAddDietRecordFeature {
     /// 식단 정보 상태 검증
     func validateDietInfo(_ info: String) -> TTextEditor.Status {
-        guard !info.isEmpty else { return .empty }
-        return info.count > 100 ? .invalid : .filled
+        DietRecordDraftValidator
+            .validate(
+                dietDate: nil,
+                dietTime: nil,
+                dietType: nil,
+                dietInfo: info
+            )
+            .infoState
+            .toTextEditorStatus(validValue: .filled)
     }
     
     /// 모든 필드의 상태를 검증하여 "다음" 버튼 활성화 여부를 결정
     func validateAllFields(_ state: inout State) -> Effect<Action> {
-        guard state.dietDate != nil,
-              state.dietTime != nil,
-              let date = combinedDietDateTime(date: state.dietDate, time: state.dietTime),
-              date <= .now,
-              state.dietType != nil,
-              !state.dietInfo.isEmpty && state.dietInfo.count <= 100
-        else {
-            state.view_isSubmitButtonEnabled = false
-            return .none
-        }
-        
-        state.view_isSubmitButtonEnabled = true
+        let result: DietRecordDraftValidationResult = DietRecordDraftValidator.validate(
+            dietDate: state.dietDate,
+            dietTime: state.dietTime,
+            dietType: state.dietType,
+            dietInfo: state.dietInfo
+        )
+
+        state.view_dietInfoStatus = result.infoState.toTextEditorStatus(validValue: .filled)
+        state.view_isSubmitButtonEnabled = result.isSubmitEnabled
         return .none
     }
     
@@ -340,22 +344,18 @@ private extension TraineeAddDietRecordFeature {
         return .none
     }
     
-    /// dietDate와 dietTime을 결합하여 최종 `Date`를 생성
-    func combinedDietDateTime(date: Date?, time: Date?) -> Date? {
-        guard let date = date, let time = time else { return nil }
-        
-        let calendar = Calendar.current
-        let dateComponents = calendar.dateComponents([.year, .month, .day], from: date)
-        let timeComponents = calendar.dateComponents([.hour, .minute, .second], from: time)
-        
-        return calendar.date(from: DateComponents(
-            year: dateComponents.year,
-            month: dateComponents.month,
-            day: dateComponents.day,
-            hour: timeComponents.hour,
-            minute: timeComponents.minute,
-            second: timeComponents.second
-        ))
+}
+
+private extension InputFieldState {
+    func toTextEditorStatus(validValue: TTextEditor.Status) -> TTextEditor.Status {
+        switch self {
+        case .empty:
+            return .empty
+        case .valid:
+            return validValue
+        case .invalid:
+            return .invalid
+        }
     }
 }
 
