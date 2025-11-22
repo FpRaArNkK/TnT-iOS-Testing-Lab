@@ -23,10 +23,15 @@ public final class NetworkService {
     public static let shared: NetworkService = NetworkService()
     
     private let session: URLSession
+    private let feedbackClient: NetworkFeedbackClient
     
     /// 초기화 메서드 내부 제한
-    private init(session: URLSession = .shared) {
+    private init(
+        session: URLSession = .shared,
+        feedbackClient: NetworkFeedbackClient = .live
+    ) {
         self.session = session
+        self.feedbackClient = feedbackClient
     }
     
     /// 일반적인 네트워크 요청 처리 메서드
@@ -50,15 +55,8 @@ public final class NetworkService {
             // Data 디코딩
             return try decodeData(data, as: decodingType)
         } catch let error as NetworkError {
-            // TODO: 추후 인터셉터 리팩토링 시 error middleWare로 분리
-            NotificationCenter.default.postProgress(visible: false)
-            switch error {
-            case .unauthorized:
-                NotificationCenter.default.postSessionExpired()
-            case .notFound(let message), .conflict(let message):
-                NotificationCenter.default.post(toast: .init(presentType: .text("⚠"), message: message ?? ""))
-            default:
-                NotificationCenter.default.post(toast: .init(presentType: .text("⚠"), message: "서버 요청에 실패했어요"))
+            for event in NetworkErrorFeedbackPolicy.events(for: error) {
+                feedbackClient.send(event)
             }
             throw error
         }
