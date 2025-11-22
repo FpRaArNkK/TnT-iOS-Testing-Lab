@@ -13,9 +13,15 @@ import Domain
 
 /// 사용자 관련 네트워크 요청을 처리하는 UserRepository 구현체
 public struct UserRepositoryImpl: UserRepository {
-    private let networkService: NetworkService = .shared
+    private let networkService: any NetworkServing
     
-    public init() {}
+    public init() {
+        self.networkService = NetworkService.shared
+    }
+
+    init(networkService: any NetworkServing) {
+        self.networkService = networkService
+    }
     
     /// 로그인 세션 유효 체크 요청을 수행
     public func getSessionCheck() async throws -> GetSessionCheckResDTO {

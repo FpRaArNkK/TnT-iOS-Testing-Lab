@@ -10,6 +10,13 @@ import Foundation
 
 import Domain
 
+protocol NetworkServing {
+    func request<T: Decodable>(
+        _ target: TargetType,
+        decodingType: T.Type
+    ) async throws -> T
+}
+
 /// 네트워크 요청을 처리하는 서비스 클래스
 public final class NetworkService {
     
@@ -57,6 +64,8 @@ public final class NetworkService {
         }
     }
 }
+
+extension NetworkService: NetworkServing {}
 
 // MARK: - Private Helper Methods
 private extension NetworkService {
