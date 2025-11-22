@@ -34,7 +34,7 @@ private enum TraineeRepoUseCaseKey: DependencyKey {
 }
 
 private enum SocialUseCaseKey: DependencyKey {
-    static let liveValue: SocialLoginUseCase = SocialLoginUseCase(socialLoginRepository: SocialLogInRepositoryImpl(loginManager: SNSLoginManager()))
+    static let liveValue: SocialLoginUseCase = SocialLoginUseCase(socialLoginRepository: SNSLoginManager())
 }
 
 private enum TrainerUseCaseRepoKey: DependencyKey {
