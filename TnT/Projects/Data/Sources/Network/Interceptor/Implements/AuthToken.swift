@@ -12,13 +12,28 @@ import Dependencies
 /// 네트워크 요청에 인증 정보를 추가하는 인터셉터
 struct AuthTokenInterceptor: Interceptor {
     let priority: InterceptorPriority = .highest
+    let sessionTokenClient: SessionTokenClient
+
+    init(sessionTokenClient: SessionTokenClient = .live) {
+        self.sessionTokenClient = sessionTokenClient
+    }
 
     func adapt(request: URLRequest) async throws -> URLRequest {
         var request: URLRequest = request
-        guard let sessionId: String = try keyChainManager.read(for: .sessionId) else {
+        guard let sessionId: String = try sessionTokenClient.readSessionId() else {
             return request
         }
         request.setValue("SESSION-ID \(sessionId)", forHTTPHeaderField: "Authorization")
         return request
     }
+}
+
+struct SessionTokenClient {
+    let readSessionId: () throws -> String?
+
+    static let live: SessionTokenClient = .init(
+        readSessionId: {
+            try keyChainManager.read(for: .sessionId)
+        }
+    )
 }
