@@ -13,9 +13,15 @@ import Domain
 
 /// 트레이니 관련 네트워크 요청을 처리하는 TraineeRepository 구현체
 public struct TraineeRepositoryImpl: TraineeRepository {
-    private let networkService: NetworkService = .shared
+    private let networkService: any NetworkServing
     
-    public init() {}
+    public init() {
+        self.networkService = NetworkService.shared
+    }
+
+    init(networkService: any NetworkServing) {
+        self.networkService = networkService
+    }
     
     public func postConnectTrainer(_ reqDTO: PostConnectTrainerReqDTO) async throws -> PostConnectTrainerResDTO {
         return try await networkService.request(
