@@ -113,6 +113,44 @@ final class TrainerRepositoryImplTests: XCTestCase {
         XCTAssertEqual(result.trainees.first?.ptGoals, ["체력 향상", "체중 감량"])
         XCTAssertEqual(networkService.requestedPaths, ["/active-trainees"])
     }
+
+    func test_getConnectedTraineeInfo_returnsAggregateEntity() async throws {
+        let networkService: FakeTrainerNetworkService = FakeTrainerNetworkService(
+            connectedTraineeInfoResultData: Data("""
+            {
+              "trainer": {
+                "trainerName": "민수 트레이너",
+                "trainerProfileImageUrl": "https://example.com/trainer.png"
+              },
+              "trainee": {
+                "traineeName": "영희",
+                "traineeProfileImageUrl": "https://example.com/trainee-detail.png",
+                "age": 27,
+                "height": 165.0,
+                "weight": 54.5,
+                "ptGoal": "근력 향상",
+                "cautionNote": "허리 주의"
+              }
+            }
+            """.utf8)
+        )
+        let sut: TrainerRepositoryImpl = TrainerRepositoryImpl(networkService: networkService)
+
+        let result: ConnectedTraineeInfoEntity = try await sut.getConnectedTraineeInfo(trainerId: 1, traineeId: 2)
+
+        XCTAssertEqual(result.connectionInfo.trainerName, "민수 트레이너")
+        XCTAssertEqual(result.connectionInfo.traineeName, "영희")
+        XCTAssertEqual(result.connectionInfo.trainerProfileImageUrl?.absoluteString, "https://example.com/trainer.png")
+        XCTAssertEqual(result.connectionInfo.traineeProfileImageUrl?.absoluteString, "https://example.com/trainee-detail.png")
+        XCTAssertEqual(result.traineeProfile.traineeName, "영희")
+        XCTAssertEqual(result.traineeProfile.imageUrl, "https://example.com/trainee-detail.png")
+        XCTAssertEqual(result.traineeProfile.age, 27)
+        XCTAssertEqual(result.traineeProfile.height, 165.0)
+        XCTAssertEqual(result.traineeProfile.weight, 54.5)
+        XCTAssertEqual(result.traineeProfile.ptGoal, "근력 향상")
+        XCTAssertEqual(result.traineeProfile.cautionNote, "허리 주의")
+        XCTAssertEqual(networkService.requestedPaths, ["/first-connected-trainee"])
+    }
 }
 
 private final class FakeTrainerNetworkService: NetworkServing {
@@ -120,6 +158,7 @@ private final class FakeTrainerNetworkService: NetworkServing {
     private let firstInvitationCodeResultData: Data
     private let dateSessionListResultData: Data
     private let activeTraineesListResultData: Data
+    private let connectedTraineeInfoResultData: Data
     private(set) var requestedPaths: [String] = []
 
     init(
@@ -145,12 +184,30 @@ private final class FakeTrainerNetworkService: NetworkServing {
         {
           "trainees": []
         }
+        """.utf8),
+        connectedTraineeInfoResultData: Data = Data("""
+        {
+          "trainer": {
+            "trainerName": "",
+            "trainerProfileImageUrl": ""
+          },
+          "trainee": {
+            "traineeName": "",
+            "traineeProfileImageUrl": "",
+            "age": null,
+            "height": null,
+            "weight": null,
+            "ptGoal": null,
+            "cautionNote": null
+          }
+        }
         """.utf8)
     ) {
         self.verifyInvitationCodeResultData = verifyInvitationCodeResultData
         self.firstInvitationCodeResultData = firstInvitationCodeResultData
         self.dateSessionListResultData = dateSessionListResultData
         self.activeTraineesListResultData = activeTraineesListResultData
+        self.connectedTraineeInfoResultData = connectedTraineeInfoResultData
     }
 
     func request<T>(
@@ -175,6 +232,10 @@ private final class FakeTrainerNetworkService: NetworkServing {
 
         if decodingType == GetActiveTraineesListResDTO.self {
             return try decoder.decode(decodingType, from: activeTraineesListResultData)
+        }
+
+        if decodingType == GetConnectedTraineeInfoResponseDTO.self {
+            return try decoder.decode(decodingType, from: connectedTraineeInfoResultData)
         }
 
         fatalError("Unhandled decoding type: \(decodingType)")

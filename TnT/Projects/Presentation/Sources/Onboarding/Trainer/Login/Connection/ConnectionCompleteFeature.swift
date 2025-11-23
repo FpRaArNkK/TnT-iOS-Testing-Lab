@@ -77,13 +77,13 @@ public struct ConnectionCompleteFeature {
                 case .getConnectedTraineeInfo:
                     guard let trainerId = state.trainerId, let traineeId = state.traineeId else { return .none }
                     return .run { send in
-                        let result = try await trainerRepoUseCase.getConnectedTraineeInfo(trainerId: trainerId, traineeId: traineeId)
-                        
-                        let profile: ConnectedTraineeProfileEntity = result.trainee.toEntity()
-                        let connectionInfo: ConnectionInfoEntity = result.toEntity()
-                        
-                        await send(.setConnectionInfo(connectionInfo))
-                        await send(.setTraineeProfile(profile))
+                        let result: ConnectedTraineeInfoEntity = try await trainerRepoUseCase.getConnectedTraineeInfo(
+                            trainerId: trainerId,
+                            traineeId: traineeId
+                        )
+
+                        await send(.setConnectionInfo(result.connectionInfo))
+                        await send(.setTraineeProfile(result.traineeProfile))
                     }
                 }
                 

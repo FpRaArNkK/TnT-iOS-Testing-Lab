@@ -65,7 +65,7 @@ struct StubTrainerRepository: TrainerRepository {
         fatalError("Not used in validation tests")
     }
 
-    func getConnectedTraineeInfo(trainerId: Int64, traineeId: Int64) async throws -> GetConnectedTraineeInfoResponseDTO {
+    func getConnectedTraineeInfo(trainerId: Int64, traineeId: Int64) async throws -> ConnectedTraineeInfoEntity {
         fatalError("Not used in validation tests")
     }
 
