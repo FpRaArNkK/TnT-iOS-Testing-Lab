@@ -57,7 +57,7 @@ struct StubTrainerRepository: TrainerRepository {
         fatalError("Not used in validation tests")
     }
 
-    func getDateSessionList(date: String) async throws -> GetDateSessionListDTO {
+    func getDateSessionList(date: String) async throws -> GetDateSessionListEntity {
         fatalError("Not used in validation tests")
     }
 
@@ -69,7 +69,7 @@ struct StubTrainerRepository: TrainerRepository {
         fatalError("Not used in validation tests")
     }
 
-    func getActiveTraineesList() async throws -> GetActiveTraineesListResDTO {
+    func getActiveTraineesList() async throws -> GetActiveTraineesListResEntity {
         fatalError("Not used in validation tests")
     }
 

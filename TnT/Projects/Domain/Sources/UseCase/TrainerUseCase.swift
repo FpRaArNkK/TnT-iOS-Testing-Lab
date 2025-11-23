@@ -29,7 +29,7 @@ public struct DefaultTrainerUseCase: TrainerRepository {
         return try await trainerRepository.getReissuanceInvitationCode()
     }
     
-    public func getDateSessionList(date: String) async throws -> GetDateSessionListDTO {
+    public func getDateSessionList(date: String) async throws -> GetDateSessionListEntity {
         return try await trainerRepository.getDateSessionList(date: date)
     }
     
@@ -41,7 +41,7 @@ public struct DefaultTrainerUseCase: TrainerRepository {
         return try await trainerRepository.getMonthlyLessonList(year: year, month: month)
     }
     
-    public func getActiveTraineesList() async throws -> GetActiveTraineesListResDTO {
+    public func getActiveTraineesList() async throws -> GetActiveTraineesListResEntity {
         return try await trainerRepository.getActiveTraineesList()
     }
     

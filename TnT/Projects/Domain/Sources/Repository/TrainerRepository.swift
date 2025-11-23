@@ -24,7 +24,7 @@ public protocol TrainerRepository {
     func getReissuanceInvitationCode() async throws -> GetReissuanceInvitationCodeDTO
     
     /// 트레이너 캘린더에 특정 날짜의 수업 정보 가져오기
-    func getDateSessionList(date: String) async throws -> GetDateSessionListDTO
+    func getDateSessionList(date: String) async throws -> GetDateSessionListEntity
     
     /// 달력 스케줄 카운트 표시에 필요한 PT 리스트 불러오기
     func getMonthlyLessonList(year: Int, month: Int) async throws -> GetMonthlyLessonListResDTO
@@ -33,7 +33,7 @@ public protocol TrainerRepository {
     func getConnectedTraineeInfo(trainerId: Int64, traineeId: Int64) async throws -> GetConnectedTraineeInfoResponseDTO
     
     /// 관리 중인 회원 목록 요청
-    func getActiveTraineesList() async throws -> GetActiveTraineesListResDTO
+    func getActiveTraineesList() async throws -> GetActiveTraineesListResEntity
     
     /// PT 수업 추가
     func postLesson(reqDTO: PostLessonReqDTO) async throws -> PostLessonResDTO

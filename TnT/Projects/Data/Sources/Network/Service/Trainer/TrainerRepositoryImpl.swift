@@ -45,11 +45,12 @@ public struct TrainerRepositoryImpl: TrainerRepository {
         )
     }
     
-    public func getDateSessionList(date: String) async throws -> GetDateSessionListDTO {
-        return try await networkService.request(
+    public func getDateSessionList(date: String) async throws -> GetDateSessionListEntity {
+        let response: GetDateSessionListDTO = try await networkService.request(
             TrainerTargetType.getDateLessonList(date: date),
             decodingType: GetDateSessionListDTO.self
         )
+        return response.toEntity()
     }
     
     public func getMonthlyLessonList(year: Int, month: Int) async throws -> GetMonthlyLessonListResDTO {

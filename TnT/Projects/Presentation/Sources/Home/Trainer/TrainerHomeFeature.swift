@@ -261,7 +261,7 @@ public struct TrainerHomeFeature {
                     let formattedDate: String = TDateFormatUtility.formatter(for: .yyyyMMdd).string(from: state.selectedDate)
                     let events = state.events
                     return .run { send in
-                        let sessionList: GetDateSessionListEntity = try await trainerRepoUseCase.getDateSessionList(date: formattedDate).toEntity()
+                        let sessionList: GetDateSessionListEntity = try await trainerRepoUseCase.getDateSessionList(date: formattedDate)
                         await send(.view(.settingSessionList(sessions: sessionList)))
                         await send(.view(.updateEvents(events)))
                     }
