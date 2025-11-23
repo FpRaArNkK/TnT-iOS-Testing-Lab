@@ -263,8 +263,10 @@ public struct TrainerAddPTSessionFeature {
                 switch action {
                 case .getTraineeList:
                     return .run { send in
-                        let result = try await trainerRepoUseCase.getActiveTraineesList()
-                        let trainees: [TraineeListItemEntity] = result.trainees.map { $0.toEntity() }
+                        let result: GetActiveTraineesListResEntity = try await trainerRepoUseCase.getActiveTraineesList()
+                        let trainees: [TraineeListItemEntity] = result.trainees.map {
+                            TraineeListItemEntity(id: $0.id, name: $0.name)
+                        }
                         await send(.setTraineeList(trainees))
                     }
                     

@@ -27,38 +27,8 @@ public struct DailyLessonCountResDTO: Decodable {
     public let count: Int
 }
 
-/// 관리 중인 회원 목록 응답 DTO
-public struct GetActiveTraineesListResDTO: Decodable {
-    public let trainees: [ActiveTraineeInfoResDTO]
-}
-
-/// 관리 중인 회원 정보 DTO
-public struct ActiveTraineeInfoResDTO: Decodable {
-    public let id: Int
-    public let name: String
-    public let profileImageUrl: String
-    public let finishedPtCount: Int
-    public let totalPtCount: Int
-    public let memo: String
-    public let ptGoals: [String]
-}
-
 /// PT 수업 추가 응답 DTO
 public typealias PostLessonResDTO = EmptyResponse
 
 /// PT 수업 완료 처리 응답 DTO
 public typealias PutCompleteLessonResDTO = EmptyResponse
-
-public extension ActiveTraineeInfoResDTO {
-    func dtoToEntity() -> ActiveTraineeInfoResEntity {
-        return .init(
-            id: self.id,
-            name: self.name,
-            profileImageUrl: self.profileImageUrl,
-            finishedPtCount: self.finishedPtCount,
-            totalPtCount: self.totalPtCount,
-            memo: self.memo,
-            ptGoals: self.ptGoals
-        )
-    }
-}

@@ -61,8 +61,12 @@ public struct TrainerRepositoryImpl: TrainerRepository {
         return try await networkService.request(TrainerTargetType.getConnectedTraineeInfo(trainerId: trainerId, traineeId: traineeId), decodingType: GetConnectedTraineeInfoResponseDTO.self)
     }
     
-    public func getActiveTraineesList() async throws -> GetActiveTraineesListResDTO {
-        return try await networkService.request(TrainerTargetType.getActiveTraineesList, decodingType: GetActiveTraineesListResDTO.self)
+    public func getActiveTraineesList() async throws -> GetActiveTraineesListResEntity {
+        let response: GetActiveTraineesListResDTO = try await networkService.request(
+            TrainerTargetType.getActiveTraineesList,
+            decodingType: GetActiveTraineesListResDTO.self
+        )
+        return response.toEntity()
     }
     
     public func postLesson(reqDTO: PostLessonReqDTO) async throws -> PostLessonResDTO {

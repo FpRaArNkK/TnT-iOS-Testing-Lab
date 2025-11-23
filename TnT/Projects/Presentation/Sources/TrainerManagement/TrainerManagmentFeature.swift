@@ -50,9 +50,8 @@ public struct  TrainerManagementFeature {
                 
             case .view(.getTraineeList):
                 return .run { send in
-                    let result: GetActiveTraineesListResDTO = try await trainerRepoUseCase.getActiveTraineesList()
-                    let trainee: [ActiveTraineeInfoResEntity] = result.trainees.map { $0.dtoToEntity() }
-                    await send(.view(.setTraineeList(trainee)))
+                    let result: GetActiveTraineesListResEntity = try await trainerRepoUseCase.getActiveTraineesList()
+                    await send(.view(.setTraineeList(result.trainees)))
                 }
                 
             case .view(.setTraineeList(let trainees)):

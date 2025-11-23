@@ -27,6 +27,10 @@ public struct TraineeListItemEntity: Equatable, Sendable {
 /// 관리 중인 회원 목록 응답 DTO
 public struct GetActiveTraineesListResEntity: Equatable {
     public let trainees: [ActiveTraineeInfoResEntity]
+
+    public init(trainees: [ActiveTraineeInfoResEntity]) {
+        self.trainees = trainees
+    }
 }
 
 /// 관리 중인 회원 정보 DTO
@@ -38,4 +42,22 @@ public struct ActiveTraineeInfoResEntity: Sendable, Equatable {
     public let totalPtCount: Int
     public let memo: String
     public let ptGoals: [String]
+
+    public init(
+        id: Int,
+        name: String,
+        profileImageUrl: String,
+        finishedPtCount: Int,
+        totalPtCount: Int,
+        memo: String,
+        ptGoals: [String]
+    ) {
+        self.id = id
+        self.name = name
+        self.profileImageUrl = profileImageUrl
+        self.finishedPtCount = finishedPtCount
+        self.totalPtCount = totalPtCount
+        self.memo = memo
+        self.ptGoals = ptGoals
+    }
 }

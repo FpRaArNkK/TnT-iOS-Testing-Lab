@@ -152,7 +152,7 @@ public struct TrainerHomeFeature {
                     
                 case .tapAddSessionButton:
                     return .run { [state] send in
-                        let result: GetActiveTraineesListResDTO = try await trainerRepoUseCase.getActiveTraineesList()
+                        let result: GetActiveTraineesListResEntity = try await trainerRepoUseCase.getActiveTraineesList()
                         
                         if result.trainees.isEmpty {
                             return await send(.view(.popUpOfCheckTrainee))
