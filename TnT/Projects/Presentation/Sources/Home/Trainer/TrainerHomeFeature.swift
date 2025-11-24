@@ -235,17 +235,13 @@ public struct TrainerHomeFeature {
                     
                     return .run { send in
                         do {
-                            let result: GetMonthlyLessonListResDTO = try await trainerRepoUseCase.getMonthlyLessonList(
+                            let result: [DailyLessonCountEntity] = try await trainerRepoUseCase.getMonthlyLessonList(
                                 year: year,
                                 month: month
                             )
                             
-                            for lesson in result.calendarPtLessonCounts {
-                                if let date = lesson.date.toDate(format: .yyyyMMdd) {
-                                    events[date] = lesson.count
-                                } else {
-                                    print("Invalid date format: \(lesson.date)")
-                                }
+                            for lesson in result {
+                                events[lesson.date] = lesson.count
                             }
                             await send(.view(.updateEvents(events)))
                         } catch {

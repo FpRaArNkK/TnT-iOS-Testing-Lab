@@ -34,8 +34,12 @@ public struct TraineeRepositoryImpl: TraineeRepository {
         return try await networkService.request(TraineeTargetType.postTraineeDietRecord(reqDto: reqDTO, imgData: imgData), decodingType: PostTraineeDietRecordResDTO.self)
     }
     
-    public func getActiveDateList(startDate: String, endDate: String) async throws -> GetActiveDateListResDTO {
-        return try await networkService.request(TraineeTargetType.getActiveDateList(startDate: startDate, endDate: endDate), decodingType: GetActiveDateListResDTO.self)
+    public func getActiveDateList(startDate: String, endDate: String) async throws -> [Date] {
+        let response: GetActiveDateListResDTO = try await networkService.request(
+            TraineeTargetType.getActiveDateList(startDate: startDate, endDate: endDate),
+            decodingType: GetActiveDateListResDTO.self
+        )
+        return response.toDates()
     }
     
     public func getActiveDateDetail(date: String) async throws -> TraineeActiveDateDetailEntity {

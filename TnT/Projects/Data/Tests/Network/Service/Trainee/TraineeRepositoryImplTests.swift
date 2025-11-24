@@ -22,12 +22,12 @@ final class TraineeRepositoryImplTests: XCTestCase {
         )
         let sut: TraineeRepositoryImpl = TraineeRepositoryImpl(networkService: networkService)
 
-        let result: GetActiveDateListResDTO = try await sut.getActiveDateList(
+        let result: [Date] = try await sut.getActiveDateList(
             startDate: "2025-01-01",
             endDate: "2025-01-31"
         )
 
-        XCTAssertEqual(result.ptLessonDates, ["2025-01-17", "2025-01-20"])
+        XCTAssertEqual(result.map { $0.toString(format: .yyyyMMdd) }, ["2025-01-17", "2025-01-20"])
         XCTAssertEqual(networkService.requestedPaths, ["/lessons/calendar"])
         XCTAssertEqual(networkService.lastParameters?["startDate"] as? String, "2025-01-01")
         XCTAssertEqual(networkService.lastParameters?["endDate"] as? String, "2025-01-31")

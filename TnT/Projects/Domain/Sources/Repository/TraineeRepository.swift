@@ -31,7 +31,7 @@ public protocol TraineeRepository {
     ///   - endDate: 조회 종료 날짜
     /// - Returns: 등록 성공 시, 응답 DTO (`GetActiveDateListResDTO`)
     /// - Throws: 네트워크 오류 또는 서버에서 반환한 오류를 발생시킬 수 있음
-    func getActiveDateList(startDate: String, endDate: String) async throws -> GetActiveDateListResDTO
+    func getActiveDateList(startDate: String, endDate: String) async throws -> [Date]
     
     /// 특정 날짜 수업, 기록 조회
     /// - Parameters:

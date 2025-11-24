@@ -22,8 +22,3 @@ public struct PostConnectTrainerResDTO: Decodable {
 
 /// 트레이니 식단 기록 응답 DTO
 public typealias PostTraineeDietRecordResDTO = EmptyResponse
-
-/// 트레이니 캘린더 수업/기록 존재 날짜 조회 응답 DTO
-public struct GetActiveDateListResDTO: Decodable {
-    public let ptLessonDates: [String]
-}

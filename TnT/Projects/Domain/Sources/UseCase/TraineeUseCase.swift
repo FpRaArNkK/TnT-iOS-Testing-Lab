@@ -149,7 +149,7 @@ public struct DefaultTraineeUseCase: TraineeUseCase {
     
     // MARK: API Call
     public func verifyTrainerInvitationCode(_ code: String) async throws -> InvitationCodeVerificationResult {
-        let result: GetVerifyInvitationCodeResDTO = try await trainerRepository.getVerifyInvitationCode(code: code)
+        let result: InvitationCodeVerificationEntity = try await trainerRepository.getVerifyInvitationCode(code: code)
         let trainerName: String? = result.isVerified ? result.trainerName : nil
         let isVerified: Bool = result.isVerified && trainerName != nil
         return InvitationCodeVerificationResult(
@@ -180,7 +180,7 @@ extension DefaultTraineeUseCase: TraineeRepository {
         return try await traineeRepository.postTraineeDietRecord(reqDTO, imgData: imgData)
     }
     
-    public func getActiveDateList(startDate: String, endDate: String) async throws -> GetActiveDateListResDTO {
+    public func getActiveDateList(startDate: String, endDate: String) async throws -> [Date] {
         return try await traineeRepository.getActiveDateList(startDate: startDate, endDate: endDate)
     }
     

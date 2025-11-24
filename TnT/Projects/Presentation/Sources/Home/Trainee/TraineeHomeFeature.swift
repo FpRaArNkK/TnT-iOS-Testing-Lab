@@ -217,12 +217,10 @@ public struct TraineeHomeFeature {
                     let endDate = endDate.toString(format: .yyyyMMdd)
                     
                     return .run { send in
-                        let result = try await traineeRepoUseCase.getActiveDateList(startDate: startDate, endDate: endDate)
+                        let result: [Date] = try await traineeRepoUseCase.getActiveDateList(startDate: startDate, endDate: endDate)
                         
-                        let newEvents: [Date: Int] = result.ptLessonDates.reduce(into: [:]) { events, dateString in
-                            if let date = dateString.toDate(format: .yyyyMMdd) {
-                                events[date] = 1
-                            }
+                        let newEvents: [Date: Int] = result.reduce(into: [:]) { events, date in
+                            events[date] = 1
                         }
                         
                         await send(.updateEvents(newEvents))
