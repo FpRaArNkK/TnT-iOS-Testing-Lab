@@ -138,7 +138,7 @@ public struct TraineePrecautionInputFeature {
                     let imgData = state.signUpEntity.imageData
                     
                     return .run { send in
-                        let result = try await userUseRepoCase.postSignUp(reqDTO, profileImage: imgData).toEntity()
+                        let result: PostSignUpResEntity = try await userUseRepoCase.postSignUp(reqDTO, profileImage: imgData)
                         sessionStorageClient.saveSessionId(result.sessionId)
                         await send(.setNavigating(result))
                     }

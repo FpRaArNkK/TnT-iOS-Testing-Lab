@@ -16,32 +16,6 @@ public struct GetSessionCheckResDTO: Decodable {
     public let memberType: MemberTypeResDTO
 }
 
-/// 소셜 로그인 응답 DTO
-public struct PostSocialLoginResDTO: Decodable {
-    /// 세션 ID
-    public let sessionId: String?
-    /// 소셜 로그인 ID
-    public let socialId: String?
-    /// 소셜 이메일
-    public let socialEmail: String?
-    /// 소셜 로그인 타입 (KAKAO, APPLE)
-    public let socialType: String?
-    /// 가입 여부 (`true`: 이미 가입됨, `false`: 미가입)
-    public let isSignUp: Bool
-    /// 회원 타입 (TRAINER, TRAINEE, UNREGISTERED)
-    public let memberType: MemberTypeResDTO
-    
-    /// Coding Keys를 활용해 Decodable 처리
-    enum CodingKeys: String, CodingKey {
-        case sessionId
-        case socialId
-        case socialEmail
-        case socialType
-        case isSignUp
-        case memberType
-    }
-}
-
 /// Trainer, Trainee, Unregistered로 구분되는 MemberTypeDTO
 public enum MemberTypeResDTO: String, Decodable {
     case trainer = "TRAINER"
@@ -53,30 +27,6 @@ public enum MemberTypeResDTO: String, Decodable {
         let container = try decoder.singleValueContainer()
         let rawValue = try container.decode(String.self)
         self = MemberTypeResDTO(rawValue: rawValue) ?? .unknown
-    }
-}
-
-/// 회원 정보 응답 DTO
-public struct PostSignUpResDTO: Decodable {
-    /// 회원 타입 (trainer, trainee)
-    public let memberType: String
-    /// 세션 ID
-    public let sessionId: String
-    /// 회원 이름
-    public let name: String
-    /// 프로필 이미지 URL
-    public let profileImageUrl: String?
-    
-    public init(
-        memberType: String,
-        sessionId: String,
-        name: String,
-        profileImageUrl: String?
-    ) {
-        self.memberType = memberType
-        self.sessionId = sessionId
-        self.name = name
-        self.profileImageUrl = profileImageUrl
     }
 }
 
@@ -149,15 +99,4 @@ public struct TraineeInfoResDTO: Decodable {
     public let cautionNote: String?
     /// PT 목표
     public let ptGoals: [String]
-}
-
-public extension PostSignUpResDTO {
-    func toEntity() -> PostSignUpResEntity {
-        return .init(
-            memberType: self.memberType,
-            sessionId: self.sessionId,
-            name: self.name,
-            profileImageUrl: self.profileImageUrl
-        )
-    }
 }

@@ -50,5 +50,21 @@ public struct PostSocialLoginResEntity: Equatable {
     /// 가입 여부 (`true`: 이미 가입됨, `false`: 미가입)
     public let isSignUp: Bool
     /// 멤버타입
-    public let membertype: MemberTypeResDTO
+    public let memberType: MemberTypeResDTO
+
+    public init(
+        sessionId: String?,
+        socialId: String?,
+        socialEmail: String?,
+        socialType: String?,
+        isSignUp: Bool,
+        memberType: MemberTypeResDTO
+    ) {
+        self.sessionId = sessionId
+        self.socialId = socialId
+        self.socialEmail = socialEmail
+        self.socialType = socialType
+        self.isSignUp = isSignUp
+        self.memberType = memberType
+    }
 }

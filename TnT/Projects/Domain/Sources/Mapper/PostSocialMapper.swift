@@ -19,19 +19,6 @@ public extension PostSocialEntity {
     }
 }
 
-public extension PostSocialLoginResDTO {
-    func toEntity() -> PostSocialLoginResEntity {
-        return .init(
-            sessionId: self.sessionId,
-            socialId: self.socialId,
-            socialEmail: self.socialEmail,
-            socialType: self.socialType,
-            isSignUp: self.isSignUp,
-            membertype: self.memberType
-        )
-    }
-}
-
 public extension PostSignUpEntity {
     func toDTO() -> PostSignUpReqDTO? {
         guard let memberType, let socialType, let socialId, let socialEmail, let name else { return nil }
@@ -51,18 +38,6 @@ public extension PostSignUpEntity {
             weight: self.weight,
             cautionNote: self.cautionNote,
             goalContents: self.goalContents ?? []
-        )
-    }
-    
-    /// `PostSocialLoginResDTO` → `PostSocialLoginResEntity` 변환
-    static func toResEntity(from dto: PostSocialLoginResDTO) -> PostSocialLoginResEntity {
-        return PostSocialLoginResEntity(
-            sessionId: dto.sessionId,
-            socialId: dto.socialId,
-            socialEmail: dto.socialEmail,
-            socialType: dto.socialType,
-            isSignUp: dto.isSignUp,
-            membertype: dto.memberType
         )
     }
 }

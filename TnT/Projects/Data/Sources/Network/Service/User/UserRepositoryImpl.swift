@@ -29,22 +29,24 @@ public struct UserRepositoryImpl: UserRepository {
     }
     
     /// 소셜 로그인 요청을 수행
-    public func postSocialLogin(_ reqDTO: PostSocialLoginReqDTO) async throws -> PostSocialLoginResDTO {
-        return try await networkService.request(
+    public func postSocialLogin(_ reqDTO: PostSocialLoginReqDTO) async throws -> PostSocialLoginResEntity {
+        let response: PostSocialLoginResDTO = try await networkService.request(
             UserTargetType.postSocialLogin(reqDTO: reqDTO),
             decodingType: PostSocialLoginResDTO.self
         )
+        return response.toEntity()
     }
     
     /// 회원가입 요청을 수행
-    public func postSignUp(_ reqDTO: PostSignUpReqDTO, profileImage: Data?) async throws -> PostSignUpResDTO {
-        return try await networkService.request(
+    public func postSignUp(_ reqDTO: PostSignUpReqDTO, profileImage: Data?) async throws -> PostSignUpResEntity {
+        let response: PostSignUpResDTO = try await networkService.request(
             UserTargetType.postSignUp(
                 reqDTO: reqDTO,
                 imgData: profileImage
             ),
             decodingType: PostSignUpResDTO.self
         )
+        return response.toEntity()
     }
     
     /// 로그아웃 요청을 수행

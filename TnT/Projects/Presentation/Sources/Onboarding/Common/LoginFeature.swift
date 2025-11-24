@@ -52,7 +52,7 @@ public struct LoginFeature {
         /// 네비게이션 여부 설정
         case setNavigating(RoutingScreen)
         /// signUpEntity를 소셜로그인 정보로 업데이트
-        case updateSignUpEntityWithSocialInfo(res: PostSocialLoginResDTO)
+        case updateSignUpEntityWithSocialInfo(res: PostSocialLoginResEntity)
         /// 약관 동의 화면 표시
         case showTermView
         
@@ -136,7 +136,7 @@ public struct LoginFeature {
                     let post: PostSocialLoginReqDTO = entity.toDTO()
                     
                     return .run { send in
-                        let result: PostSocialLoginResDTO = try await userUseCaseRepo.postSocialLogin(post)
+                        let result: PostSocialLoginResEntity = try await userUseCaseRepo.postSocialLogin(post)
                         sessionStorageClient.saveSessionId(result.sessionId)
                         
                         switch result.memberType {

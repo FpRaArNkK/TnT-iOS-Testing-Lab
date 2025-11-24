@@ -86,4 +86,16 @@ public struct PostSignUpResEntity: Equatable, Sendable {
     public let name: String
     /// 프로필 이미지 URL
     public let profileImageUrl: String?
+
+    public init(
+        memberType: String,
+        sessionId: String,
+        name: String,
+        profileImageUrl: String?
+    ) {
+        self.memberType = memberType
+        self.sessionId = sessionId
+        self.name = name
+        self.profileImageUrl = profileImageUrl
+    }
 }

@@ -130,11 +130,11 @@ extension DefaultUserUseCase: UserRepository {
         return try await userRepostiory.getSessionCheck()
     }
     
-    public func postSocialLogin(_ reqDTO: PostSocialLoginReqDTO) async throws -> PostSocialLoginResDTO {
+    public func postSocialLogin(_ reqDTO: PostSocialLoginReqDTO) async throws -> PostSocialLoginResEntity {
         return try await userRepostiory.postSocialLogin(reqDTO)
     }
 
-    public func postSignUp(_ reqDTO: PostSignUpReqDTO, profileImage: Data?) async throws -> PostSignUpResDTO {
+    public func postSignUp(_ reqDTO: PostSignUpReqDTO, profileImage: Data?) async throws -> PostSignUpResEntity {
         return try await userRepostiory.postSignUp(reqDTO, profileImage: profileImage)
     }
     
