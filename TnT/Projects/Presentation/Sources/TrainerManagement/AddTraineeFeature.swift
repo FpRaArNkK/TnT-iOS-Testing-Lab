@@ -83,14 +83,14 @@ public struct AddTraineeFeature {
                 switch action {
                 case .getInvitationCode:
                     return .run { send in
-                        let result = try await trainerRepoUseCase.getTheFirstInvitationCode()
-                        await send(.setInvitationCode(result.invitationCode))
+                        let result: String = try await trainerRepoUseCase.getTheFirstInvitationCode()
+                        await send(.setInvitationCode(result))
                     }
                     
                 case .reissueInvitationCode:
                     return .run { send in
-                        let result = try await trainerRepoUseCase.getReissuanceInvitationCode()
-                        await send(.setInvitationCode(result.invitationCode))
+                        let result: String = try await trainerRepoUseCase.getReissuanceInvitationCode()
+                        await send(.setInvitationCode(result))
                     }
                 }
                 

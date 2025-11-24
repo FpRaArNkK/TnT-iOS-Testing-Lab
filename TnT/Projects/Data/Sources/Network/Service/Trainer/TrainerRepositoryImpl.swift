@@ -24,25 +24,28 @@ public struct TrainerRepositoryImpl: TrainerRepository {
         self.networkService = networkService
     }
     
-    public func getVerifyInvitationCode(code: String) async throws -> GetVerifyInvitationCodeResDTO {
-        return try await networkService.request(
+    public func getVerifyInvitationCode(code: String) async throws -> InvitationCodeVerificationEntity {
+        let response: GetVerifyInvitationCodeResDTO = try await networkService.request(
             TrainerTargetType.getVerifyInvitationCode(code: code),
             decodingType: GetVerifyInvitationCodeResDTO.self
         )
+        return response.toEntity()
     }
     
-    public func getTheFirstInvitationCode() async throws -> GetTheFirstInvitationCodeDTO {
-        return try await networkService.request(
+    public func getTheFirstInvitationCode() async throws -> String {
+        let response: InvitationCodeResponseDTO = try await networkService.request(
             TrainerTargetType.getFirstInvitationCode,
-            decodingType: GetTheFirstInvitationCodeDTO.self
+            decodingType: InvitationCodeResponseDTO.self
         )
+        return response.invitationCode
     }
     
-    public func getReissuanceInvitationCode() async throws -> GetReissuanceInvitationCodeDTO {
-        return try await networkService.request(
+    public func getReissuanceInvitationCode() async throws -> String {
+        let response: InvitationCodeResponseDTO = try await networkService.request(
             TrainerTargetType.putReissuanceInvitationCode,
-            decodingType: GetReissuanceInvitationCodeDTO.self
+            decodingType: InvitationCodeResponseDTO.self
         )
+        return response.invitationCode
     }
     
     public func getDateSessionList(date: String) async throws -> GetDateSessionListEntity {
@@ -53,8 +56,12 @@ public struct TrainerRepositoryImpl: TrainerRepository {
         return response.toEntity()
     }
     
-    public func getMonthlyLessonList(year: Int, month: Int) async throws -> GetMonthlyLessonListResDTO {
-        return try await networkService.request(TrainerTargetType.getMonthlyLessonList(year: year, month: month), decodingType: GetMonthlyLessonListResDTO.self)
+    public func getMonthlyLessonList(year: Int, month: Int) async throws -> [DailyLessonCountEntity] {
+        let response: GetMonthlyLessonListResDTO = try await networkService.request(
+            TrainerTargetType.getMonthlyLessonList(year: year, month: month),
+            decodingType: GetMonthlyLessonListResDTO.self
+        )
+        return response.toEntity()
     }
     
     public func getConnectedTraineeInfo(trainerId: Int64, traineeId: Int64) async throws -> ConnectedTraineeInfoEntity {

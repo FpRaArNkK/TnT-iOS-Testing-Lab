@@ -40,20 +40,20 @@ struct StubUserRepository: UserRepository {
 }
 
 struct StubTrainerRepository: TrainerRepository {
-    var verifyInvitationCodeResult: GetVerifyInvitationCodeResDTO = .init(
+    var verifyInvitationCodeResult: InvitationCodeVerificationEntity = .init(
         isVerified: false,
         trainerName: nil
     )
 
-    func getVerifyInvitationCode(code: String) async throws -> GetVerifyInvitationCodeResDTO {
+    func getVerifyInvitationCode(code: String) async throws -> InvitationCodeVerificationEntity {
         verifyInvitationCodeResult
     }
 
-    func getTheFirstInvitationCode() async throws -> GetTheFirstInvitationCodeDTO {
+    func getTheFirstInvitationCode() async throws -> String {
         fatalError("Not used in validation tests")
     }
 
-    func getReissuanceInvitationCode() async throws -> GetReissuanceInvitationCodeDTO {
+    func getReissuanceInvitationCode() async throws -> String {
         fatalError("Not used in validation tests")
     }
 
@@ -61,7 +61,7 @@ struct StubTrainerRepository: TrainerRepository {
         fatalError("Not used in validation tests")
     }
 
-    func getMonthlyLessonList(year: Int, month: Int) async throws -> GetMonthlyLessonListResDTO {
+    func getMonthlyLessonList(year: Int, month: Int) async throws -> [DailyLessonCountEntity] {
         fatalError("Not used in validation tests")
     }
 
@@ -91,7 +91,7 @@ struct StubTraineeRepository: TraineeRepository {
         fatalError("Not used in validation tests")
     }
 
-    func getActiveDateList(startDate: String, endDate: String) async throws -> GetActiveDateListResDTO {
+    func getActiveDateList(startDate: String, endDate: String) async throws -> [Date] {
         fatalError("Not used in validation tests")
     }
 

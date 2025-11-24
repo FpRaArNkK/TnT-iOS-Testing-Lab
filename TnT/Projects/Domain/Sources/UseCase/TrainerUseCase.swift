@@ -17,15 +17,15 @@ public struct DefaultTrainerUseCase: TrainerRepository {
         self.trainerRepository = trainerRepository
     }
     
-    public func getVerifyInvitationCode(code: String) async throws -> GetVerifyInvitationCodeResDTO {
+    public func getVerifyInvitationCode(code: String) async throws -> InvitationCodeVerificationEntity {
         return try await trainerRepository.getVerifyInvitationCode(code: code)
     }
     
-    public func getTheFirstInvitationCode() async throws -> GetTheFirstInvitationCodeDTO {
+    public func getTheFirstInvitationCode() async throws -> String {
         return try await trainerRepository.getTheFirstInvitationCode()
     }
     
-    public func getReissuanceInvitationCode() async throws -> GetReissuanceInvitationCodeDTO {
+    public func getReissuanceInvitationCode() async throws -> String {
         return try await trainerRepository.getReissuanceInvitationCode()
     }
     
@@ -37,7 +37,7 @@ public struct DefaultTrainerUseCase: TrainerRepository {
         return try await trainerRepository.getConnectedTraineeInfo(trainerId: trainerId, traineeId: traineeId)
     }
     
-    public func getMonthlyLessonList(year: Int, month: Int) async throws -> GetMonthlyLessonListResDTO {
+    public func getMonthlyLessonList(year: Int, month: Int) async throws -> [DailyLessonCountEntity] {
         return try await trainerRepository.getMonthlyLessonList(year: year, month: month)
     }
     

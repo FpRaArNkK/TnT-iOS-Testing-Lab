@@ -23,7 +23,7 @@ final class TrainerRepositoryImplTests: XCTestCase {
         )
         let sut: TrainerRepositoryImpl = TrainerRepositoryImpl(networkService: networkService)
 
-        let result: GetVerifyInvitationCodeResDTO = try await sut.getVerifyInvitationCode(code: "ABCD1234")
+        let result: InvitationCodeVerificationEntity = try await sut.getVerifyInvitationCode(code: "ABCD1234")
 
         XCTAssertEqual(result.isVerified, true)
         XCTAssertEqual(result.trainerName, "민수 트레이너")
@@ -40,10 +40,26 @@ final class TrainerRepositoryImplTests: XCTestCase {
         )
         let sut: TrainerRepositoryImpl = TrainerRepositoryImpl(networkService: networkService)
 
-        let result: GetTheFirstInvitationCodeDTO = try await sut.getTheFirstInvitationCode()
+        let result: String = try await sut.getTheFirstInvitationCode()
 
-        XCTAssertEqual(result.invitationCode, "ABCD1234")
+        XCTAssertEqual(result, "ABCD1234")
         XCTAssertEqual(networkService.requestedPaths, ["/invitation-code"])
+    }
+
+    func test_getReissuanceInvitationCode_returnsInvitationCodeString() async throws {
+        let networkService: FakeTrainerNetworkService = FakeTrainerNetworkService(
+            reissuanceInvitationCodeResultData: Data("""
+            {
+              "invitationCode": "ZZZZ9999"
+            }
+            """.utf8)
+        )
+        let sut: TrainerRepositoryImpl = TrainerRepositoryImpl(networkService: networkService)
+
+        let result: String = try await sut.getReissuanceInvitationCode()
+
+        XCTAssertEqual(result, "ZZZZ9999")
+        XCTAssertEqual(networkService.requestedPaths, ["/invitation-code/reissue"])
     }
 
     func test_getDateSessionList_returnsEntityAndFormatsTimes() async throws {
@@ -151,12 +167,37 @@ final class TrainerRepositoryImplTests: XCTestCase {
         XCTAssertEqual(result.traineeProfile.cautionNote, "허리 주의")
         XCTAssertEqual(networkService.requestedPaths, ["/first-connected-trainee"])
     }
+
+    func test_getMonthlyLessonList_returnsDailyLessonEntities() async throws {
+        let networkService: FakeTrainerNetworkService = FakeTrainerNetworkService(
+            monthlyLessonListResultData: Data("""
+            {
+              "calendarPtLessonCounts": [
+                {
+                  "date": "2025-11-21",
+                  "count": 2
+                }
+              ]
+            }
+            """.utf8)
+        )
+        let sut: TrainerRepositoryImpl = TrainerRepositoryImpl(networkService: networkService)
+
+        let result: [DailyLessonCountEntity] = try await sut.getMonthlyLessonList(year: 2025, month: 11)
+
+        XCTAssertEqual(result.count, 1)
+        XCTAssertEqual(result.first?.count, 2)
+        XCTAssertEqual(result.first?.date.toString(format: .yyyyMMdd), "2025-11-21")
+        XCTAssertEqual(networkService.requestedPaths, ["/lessons/calendar"])
+    }
 }
 
 private final class FakeTrainerNetworkService: NetworkServing {
     private let verifyInvitationCodeResultData: Data
     private let firstInvitationCodeResultData: Data
+    private let reissuanceInvitationCodeResultData: Data
     private let dateSessionListResultData: Data
+    private let monthlyLessonListResultData: Data
     private let activeTraineesListResultData: Data
     private let connectedTraineeInfoResultData: Data
     private(set) var requestedPaths: [String] = []
@@ -173,11 +214,21 @@ private final class FakeTrainerNetworkService: NetworkServing {
           "invitationCode": ""
         }
         """.utf8),
+        reissuanceInvitationCodeResultData: Data = Data("""
+        {
+          "invitationCode": ""
+        }
+        """.utf8),
         dateSessionListResultData: Data = Data("""
         {
           "count": 0,
           "date": "2026-04-08",
           "lessons": []
+        }
+        """.utf8),
+        monthlyLessonListResultData: Data = Data("""
+        {
+          "calendarPtLessonCounts": []
         }
         """.utf8),
         activeTraineesListResultData: Data = Data("""
@@ -205,7 +256,9 @@ private final class FakeTrainerNetworkService: NetworkServing {
     ) {
         self.verifyInvitationCodeResultData = verifyInvitationCodeResultData
         self.firstInvitationCodeResultData = firstInvitationCodeResultData
+        self.reissuanceInvitationCodeResultData = reissuanceInvitationCodeResultData
         self.dateSessionListResultData = dateSessionListResultData
+        self.monthlyLessonListResultData = monthlyLessonListResultData
         self.activeTraineesListResultData = activeTraineesListResultData
         self.connectedTraineeInfoResultData = connectedTraineeInfoResultData
     }
@@ -222,8 +275,19 @@ private final class FakeTrainerNetworkService: NetworkServing {
             return try decoder.decode(decodingType, from: verifyInvitationCodeResultData)
         }
 
-        if decodingType == GetTheFirstInvitationCodeDTO.self {
-            return try decoder.decode(decodingType, from: firstInvitationCodeResultData)
+        if decodingType == InvitationCodeResponseDTO.self {
+            switch target.path {
+            case "/invitation-code":
+                return try decoder.decode(decodingType, from: firstInvitationCodeResultData)
+            case "/invitation-code/reissue":
+                return try decoder.decode(decodingType, from: reissuanceInvitationCodeResultData)
+            default:
+                break
+            }
+        }
+
+        if decodingType == GetMonthlyLessonListResDTO.self {
+            return try decoder.decode(decodingType, from: monthlyLessonListResultData)
         }
 
         if decodingType == GetDateSessionListDTO.self {

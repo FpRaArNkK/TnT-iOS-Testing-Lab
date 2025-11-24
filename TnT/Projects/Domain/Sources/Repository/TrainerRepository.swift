@@ -15,19 +15,19 @@ public protocol TrainerRepository {
     /// - Parameter code: 초대 코드 (영어 대문자 + 숫자 조합, 최대 8자)
     /// - Returns: 검증 성공 시, 초대 코드 정보가 포함된 응답 DTO (`GetVerifyInvitationCodeResDTO`)
     /// - Throws: 네트워크 오류 또는 유효하지 않은 초대 코드로 인한 서버 오류 발생 가능
-    func getVerifyInvitationCode(code: String) async throws -> GetVerifyInvitationCodeResDTO
+    func getVerifyInvitationCode(code: String) async throws -> InvitationCodeVerificationEntity
     
     /// 트레이너 최초 초대 코드 불러오기
-    func getTheFirstInvitationCode() async throws -> GetTheFirstInvitationCodeDTO
+    func getTheFirstInvitationCode() async throws -> String
     
     /// 트레이너 초대 코드 코드 재발급
-    func getReissuanceInvitationCode() async throws -> GetReissuanceInvitationCodeDTO
+    func getReissuanceInvitationCode() async throws -> String
     
     /// 트레이너 캘린더에 특정 날짜의 수업 정보 가져오기
     func getDateSessionList(date: String) async throws -> GetDateSessionListEntity
     
     /// 달력 스케줄 카운트 표시에 필요한 PT 리스트 불러오기
-    func getMonthlyLessonList(year: Int, month: Int) async throws -> GetMonthlyLessonListResDTO
+    func getMonthlyLessonList(year: Int, month: Int) async throws -> [DailyLessonCountEntity]
     
     /// 연결 완료된 트레이니 정보 불러오기
     func getConnectedTraineeInfo(trainerId: Int64, traineeId: Int64) async throws -> ConnectedTraineeInfoEntity
