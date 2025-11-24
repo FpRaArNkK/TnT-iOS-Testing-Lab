@@ -97,7 +97,7 @@ public struct TraineeDietRecordDetailFeature {
                 case .getDietRecordDetail:
                     let id = state.dietId
                     return .run { send in
-                        let result = try await traineeRepoUseCase.getDietRecordDetail(dietId: id).toEntity()
+                        let result: RecordListItemEntity = try await traineeRepoUseCase.getDietRecordDetail(dietId: id)
                         await send(.setDietRecordDetail(result))
                     }
                 }

@@ -231,11 +231,9 @@ public struct TraineeHomeFeature {
                 case .getActiveDateDetail(let date):
                     let date = date.toString(format: .yyyyMMdd)
                     return .run { send in
-                        let result = try await traineeRepoUseCase.getActiveDateDetail(date: date)
-                        let sessionInfo = result.ptInfo?.toEntity()
-                        let recordsInfo = result.diets.map { $0.toEntity() }
+                        let result: TraineeActiveDateDetailEntity = try await traineeRepoUseCase.getActiveDateDetail(date: date)
                         
-                        await send(.setContent(session: sessionInfo, records: recordsInfo))
+                        await send(.setContent(session: result.sessionInfo, records: result.records))
                     }
                 }
                 

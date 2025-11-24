@@ -59,11 +59,71 @@ final class TraineeRepositoryImplTests: XCTestCase {
         XCTAssertEqual(result.traineeName, "영희")
         XCTAssertEqual(networkService.requestedPaths, ["/connect-trainer"])
     }
+
+    func test_getActiveDateDetail_returnsAggregateEntity() async throws {
+        let networkService: FakeTraineeNetworkService = FakeTraineeNetworkService(
+            activeDateDetailResultData: Data("""
+            {
+              "date": "2025-01-17",
+              "ptInfo": {
+                "trainerName": "민수 트레이너",
+                "trainerProfileImage": "https://example.com/trainer.png",
+                "session": 4,
+                "lessonStart": "2025-01-17T09:00:00Z",
+                "lessonEnd": "2025-01-17T10:00:00Z"
+              },
+              "diets": [
+                {
+                  "dietId": 3,
+                  "date": "2025-01-17T08:00:00Z",
+                  "dietImageUrl": "https://example.com/breakfast.png",
+                  "dietType": "BREAKFAST",
+                  "memo": "오트밀"
+                }
+              ]
+            }
+            """.utf8)
+        )
+        let sut: TraineeRepositoryImpl = TraineeRepositoryImpl(networkService: networkService)
+
+        let result: TraineeActiveDateDetailEntity = try await sut.getActiveDateDetail(date: "2025-01-17")
+
+        XCTAssertEqual(result.date, "2025-01-17")
+        XCTAssertEqual(result.sessionInfo?.trainerName, "민수 트레이너")
+        XCTAssertEqual(result.sessionInfo?.currentCount, 4)
+        XCTAssertEqual(result.records.count, 1)
+        XCTAssertEqual(result.records.first?.title, "오트밀")
+        XCTAssertEqual(networkService.requestedPaths, ["/calendar/2025-01-17"])
+    }
+
+    func test_getDietRecordDetail_returnsRecordEntity() async throws {
+        let networkService: FakeTraineeNetworkService = FakeTraineeNetworkService(
+            dietRecordDetailResultData: Data("""
+            {
+              "dietId": 9,
+              "date": "2025-01-17T12:30:00Z",
+              "dietImageUrl": "https://example.com/lunch.png",
+              "dietType": "LUNCH",
+              "memo": "샐러드"
+            }
+            """.utf8)
+        )
+        let sut: TraineeRepositoryImpl = TraineeRepositoryImpl(networkService: networkService)
+
+        let result: RecordListItemEntity = try await sut.getDietRecordDetail(dietId: 9)
+
+        XCTAssertEqual(result.id, 9)
+        XCTAssertEqual(result.title, "샐러드")
+        XCTAssertEqual(result.imageUrl, "https://example.com/lunch.png")
+        XCTAssertEqual(networkService.requestedPaths, ["/diets/9"])
+    }
 }
 
 private final class FakeTraineeNetworkService: NetworkServing {
     private let activeDateListResultData: Data
     private let connectTrainerResultData: Data
+    private let activeDateDetailResultData: Data
+    private let dietRecordDetailResultData: Data
     private(set) var requestedPaths: [String] = []
     private(set) var lastParameters: [String: Any]?
 
@@ -80,10 +140,28 @@ private final class FakeTraineeNetworkService: NetworkServing {
           "trainerProfileImageUrl": "",
           "traineeProfileImageUrl": ""
         }
+        """.utf8),
+        activeDateDetailResultData: Data = Data("""
+        {
+          "date": "2025-01-17",
+          "ptInfo": null,
+          "diets": []
+        }
+        """.utf8),
+        dietRecordDetailResultData: Data = Data("""
+        {
+          "dietId": 0,
+          "date": "2025-01-17T00:00:00Z",
+          "dietImageUrl": null,
+          "dietType": "",
+          "memo": ""
+        }
         """.utf8)
     ) {
         self.activeDateListResultData = activeDateListResultData
         self.connectTrainerResultData = connectTrainerResultData
+        self.activeDateDetailResultData = activeDateDetailResultData
+        self.dietRecordDetailResultData = dietRecordDetailResultData
     }
 
     func request<T>(
@@ -107,6 +185,14 @@ private final class FakeTraineeNetworkService: NetworkServing {
 
         if decodingType == PostConnectTrainerResDTO.self {
             return try decoder.decode(decodingType, from: connectTrainerResultData)
+        }
+
+        if decodingType == GetActiveDateDetailResDTO.self {
+            return try decoder.decode(decodingType, from: activeDateDetailResultData)
+        }
+
+        if decodingType == DietResDTO.self {
+            return try decoder.decode(decodingType, from: dietRecordDetailResultData)
         }
 
         fatalError("Unhandled decoding type: \(decodingType)")

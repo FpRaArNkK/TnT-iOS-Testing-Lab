@@ -95,11 +95,11 @@ struct StubTraineeRepository: TraineeRepository {
         fatalError("Not used in validation tests")
     }
 
-    func getActiveDateDetail(date: String) async throws -> GetActiveDateDetailResDTO {
+    func getActiveDateDetail(date: String) async throws -> TraineeActiveDateDetailEntity {
         fatalError("Not used in validation tests")
     }
 
-    func getDietRecordDetail(dietId: Int) async throws -> GetDietRecordDetailResDTO {
+    func getDietRecordDetail(dietId: Int) async throws -> RecordListItemEntity {
         fatalError("Not used in validation tests")
     }
 }

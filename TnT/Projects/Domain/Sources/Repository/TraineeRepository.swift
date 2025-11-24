@@ -36,14 +36,14 @@ public protocol TraineeRepository {
     /// 특정 날짜 수업, 기록 조회
     /// - Parameters:
     ///   - date: 조회 특정 날짜
-    /// - Returns: 등록 성공 시, 응답 DTO (`GetActiveDateDetailResDTO`)
+    /// - Returns: 등록 성공 시, 수업/기록 aggregate entity
     /// - Throws: 네트워크 오류 또는 서버에서 반환한 오류를 발생시킬 수 있음
-    func getActiveDateDetail(date: String) async throws -> GetActiveDateDetailResDTO
+    func getActiveDateDetail(date: String) async throws -> TraineeActiveDateDetailEntity
     
     /// 특정 식단 조회 요청
     /// - Parameters:
     ///   - dietId: 조회 특정 식단 ID
-    /// - Returns: 등록 성공 시, 응답 DTO (`GetDietRecordDetailResDTO`)
+    /// - Returns: 등록 성공 시, 식단 entity
     /// - Throws: 네트워크 오류 또는 서버에서 반환한 오류를 발생시킬 수 있음
-    func getDietRecordDetail(dietId: Int) async throws -> GetDietRecordDetailResDTO
+    func getDietRecordDetail(dietId: Int) async throws -> RecordListItemEntity
 }

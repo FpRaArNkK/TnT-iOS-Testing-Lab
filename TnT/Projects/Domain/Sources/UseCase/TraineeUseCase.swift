@@ -184,11 +184,11 @@ extension DefaultTraineeUseCase: TraineeRepository {
         return try await traineeRepository.getActiveDateList(startDate: startDate, endDate: endDate)
     }
     
-    public func getActiveDateDetail(date: String) async throws -> GetActiveDateDetailResDTO {
+    public func getActiveDateDetail(date: String) async throws -> TraineeActiveDateDetailEntity {
         return try await traineeRepository.getActiveDateDetail(date: date)
     }
     
-    public func getDietRecordDetail(dietId: Int) async throws -> GetDietRecordDetailResDTO {
+    public func getDietRecordDetail(dietId: Int) async throws -> RecordListItemEntity {
         return try await traineeRepository.getDietRecordDetail(dietId: dietId)
     }
 }
