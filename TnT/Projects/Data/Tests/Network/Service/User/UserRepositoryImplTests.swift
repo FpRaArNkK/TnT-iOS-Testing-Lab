@@ -82,18 +82,54 @@ final class UserRepositoryImplTests: XCTestCase {
 
     func test_getSessionCheck_passesTargetAndDecodesResultFromNetworkService() async throws {
         let networkService: FakeNetworkService = FakeNetworkService(
-            sessionCheckResult: .init(
-                isConnected: true,
-                memberType: .trainer
-            )
+            sessionCheckResultData: Data("""
+            {
+              "isConnected": true,
+              "memberType": "TRAINER"
+            }
+            """.utf8)
         )
         let sut: UserRepositoryImpl = UserRepositoryImpl(networkService: networkService)
 
-        let result: GetSessionCheckResDTO = try await sut.getSessionCheck()
+        let result: SessionCheckEntity = try await sut.getSessionCheck()
 
         XCTAssertEqual(result.isConnected, true)
         XCTAssertEqual(result.memberType, .trainer)
         XCTAssertEqual(networkService.requestedPaths, ["/check-session"])
+    }
+
+    func test_getMyPageInfo_returnsAggregateEntity() async throws {
+        let networkService: FakeNetworkService = FakeNetworkService(
+            myPageInfoResultData: Data("""
+            {
+              "name": "홍길동",
+              "email": "user@example.com",
+              "profileImageUrl": "https://example.com/profile.png",
+              "memberType": "TRAINEE",
+              "socialType": "KAKAO",
+              "trainer": null,
+              "trainee": {
+                "isConnected": true,
+                "birthday": "1995-05-15",
+                "age": 30,
+                "height": 175.0,
+                "weight": 70.5,
+                "cautionNote": "무릎 주의",
+                "ptGoals": ["체중 감량"]
+              }
+            }
+            """.utf8)
+        )
+        let sut: UserRepositoryImpl = UserRepositoryImpl(networkService: networkService)
+
+        let result: UserMyPageEntity = try await sut.getMyPageInfo()
+
+        XCTAssertEqual(result.name, "홍길동")
+        XCTAssertEqual(result.email, "user@example.com")
+        XCTAssertEqual(result.memberType, .trainee)
+        XCTAssertEqual(result.trainee?.isConnected, true)
+        XCTAssertEqual(result.trainee?.ptGoals, ["체중 감량"])
+        XCTAssertEqual(networkService.requestedPaths, ["/members"])
     }
 
     func test_postLogout_usesLogoutTarget() async throws {
@@ -110,17 +146,20 @@ final class UserRepositoryImplTests: XCTestCase {
 }
 
 private final class FakeNetworkService: NetworkServing {
-    private let sessionCheckResult: GetSessionCheckResDTO
+    private let sessionCheckResultData: Data
     private let logoutResult: PostLogoutResDTO
     private let socialLoginResultData: Data
     private let signUpResultData: Data
+    private let myPageInfoResultData: Data
     private(set) var requestedPaths: [String] = []
 
     init(
-        sessionCheckResult: GetSessionCheckResDTO = .init(
-            isConnected: false,
-            memberType: .unknown
-        ),
+        sessionCheckResultData: Data = Data("""
+        {
+          "isConnected": false,
+          "memberType": ""
+        }
+        """.utf8),
         logoutResult: PostLogoutResDTO = .init(sessionId: ""),
         socialLoginResultData: Data = Data("""
         {
@@ -139,12 +178,24 @@ private final class FakeNetworkService: NetworkServing {
           "name": "",
           "profileImageUrl": null
         }
+        """.utf8),
+        myPageInfoResultData: Data = Data("""
+        {
+          "name": "",
+          "email": "",
+          "profileImageUrl": "",
+          "memberType": "",
+          "socialType": "",
+          "trainer": null,
+          "trainee": null
+        }
         """.utf8)
     ) {
-        self.sessionCheckResult = sessionCheckResult
+        self.sessionCheckResultData = sessionCheckResultData
         self.logoutResult = logoutResult
         self.socialLoginResultData = socialLoginResultData
         self.signUpResultData = signUpResultData
+        self.myPageInfoResultData = myPageInfoResultData
     }
 
     func request<T>(
@@ -153,15 +204,15 @@ private final class FakeNetworkService: NetworkServing {
     ) async throws -> T where T: Decodable {
         requestedPaths.append(target.path)
 
-        if let result: T = sessionCheckResult as? T {
-            return result
-        }
-
         if let result: T = logoutResult as? T {
             return result
         }
 
         let decoder: JSONDecoder = JSONDecoder(setting: .defaultSetting)
+
+        if decodingType == GetSessionCheckResDTO.self {
+            return try decoder.decode(decodingType, from: sessionCheckResultData)
+        }
 
         if decodingType == PostSocialLoginResDTO.self {
             return try decoder.decode(decodingType, from: socialLoginResultData)
@@ -169,6 +220,10 @@ private final class FakeNetworkService: NetworkServing {
 
         if decodingType == PostSignUpResDTO.self {
             return try decoder.decode(decodingType, from: signUpResultData)
+        }
+
+        if decodingType == GetMyPageInfoResDTO.self {
+            return try decoder.decode(decodingType, from: myPageInfoResultData)
         }
 
         fatalError("Unhandled decoding type: \(decodingType)")

@@ -24,8 +24,12 @@ public struct UserRepositoryImpl: UserRepository {
     }
     
     /// 로그인 세션 유효 체크 요청을 수행
-    public func getSessionCheck() async throws -> GetSessionCheckResDTO {
-        return try await networkService.request(UserTargetType.getSessionCheck, decodingType: GetSessionCheckResDTO.self)
+    public func getSessionCheck() async throws -> SessionCheckEntity {
+        let response: GetSessionCheckResDTO = try await networkService.request(
+            UserTargetType.getSessionCheck,
+            decodingType: GetSessionCheckResDTO.self
+        )
+        return response.toEntity()
     }
     
     /// 소셜 로그인 요청을 수행
@@ -60,8 +64,12 @@ public struct UserRepositoryImpl: UserRepository {
     }
     
     /// 마이페이지 요청을 수행
-    public func getMyPageInfo() async throws -> GetMyPageInfoResDTO {
-        return try await networkService.request(UserTargetType.getMyPageInfo, decodingType: GetMyPageInfoResDTO.self)
+    public func getMyPageInfo() async throws -> UserMyPageEntity {
+        let response: GetMyPageInfoResDTO = try await networkService.request(
+            UserTargetType.getMyPageInfo,
+            decodingType: GetMyPageInfoResDTO.self
+        )
+        return response.toEntity()
     }
     
     ///  내 정보 수정 요청을 수행

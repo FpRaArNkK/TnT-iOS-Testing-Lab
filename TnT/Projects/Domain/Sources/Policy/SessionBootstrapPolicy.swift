@@ -44,7 +44,7 @@ public enum SessionBootstrapPolicy {
         return .requiresSessionCheck
     }
 
-    public static func resolve(sessionCheck: GetSessionCheckResDTO?) -> SessionBootstrapDecision {
+    public static func resolve(sessionCheck: SessionCheckEntity?) -> SessionBootstrapDecision {
         guard let sessionCheck else {
             return .init(
                 userType: nil,

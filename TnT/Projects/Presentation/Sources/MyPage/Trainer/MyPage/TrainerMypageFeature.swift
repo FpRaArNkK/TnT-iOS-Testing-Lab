@@ -203,8 +203,8 @@ public struct TrainerMypageFeature {
                     
                 case .myPageInfo:
                     return .run { send in
-                        let result = try await userUseRepoCase.getMyPageInfo()
-                        let info: TrainerMyPageEntity = result.toEntity()
+                        let result: UserMyPageEntity = try await userUseRepoCase.getMyPageInfo()
+                        let info: TrainerMyPageEntity = result.toTrainerEntity()
                         await send(.setMyPageInfo(info))
                     }
                 }

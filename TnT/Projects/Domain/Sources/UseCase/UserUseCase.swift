@@ -126,7 +126,7 @@ public struct DefaultUserUseCase: UserUseCase {
 
 // MARK: - Repository
 extension DefaultUserUseCase: UserRepository {
-    public func getSessionCheck() async throws -> GetSessionCheckResDTO {
+    public func getSessionCheck() async throws -> SessionCheckEntity {
         return try await userRepostiory.getSessionCheck()
     }
     
@@ -146,7 +146,7 @@ extension DefaultUserUseCase: UserRepository {
         return try await userRepostiory.postWithdrawal()
     }
     
-    public func getMyPageInfo() async throws -> GetMyPageInfoResDTO {
+    public func getMyPageInfo() async throws -> UserMyPageEntity {
         return try await userRepostiory.getMyPageInfo()
     }
     

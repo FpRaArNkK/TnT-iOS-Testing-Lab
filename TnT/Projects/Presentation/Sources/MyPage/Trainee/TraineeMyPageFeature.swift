@@ -236,8 +236,8 @@ public struct TraineeMyPageFeature {
                     
                 case .myPageInfo:
                     return .run { send in
-                        let result = try await userUseRepoCase.getMyPageInfo()
-                        let info: TraineeMyPageEntity = result.toEntity()
+                        let result: UserMyPageEntity = try await userUseRepoCase.getMyPageInfo()
+                        let info: TraineeMyPageEntity = result.toTraineeEntity()
                         await send(.setMyPageInfo(info))
                     }
                 }

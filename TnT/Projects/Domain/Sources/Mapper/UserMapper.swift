@@ -8,27 +8,6 @@
 
 import Foundation
 
-public extension GetMyPageInfoResDTO {
-    func toEntity() -> TraineeMyPageEntity {
-        return .init(
-            isConnected: self.trainee?.isConnected ?? false,
-            name: self.name,
-            profileImageUrl: self.profileImageUrl,
-            socialType: self.socialType
-        )
-    }
-    
-    func toEntity() -> TrainerMyPageEntity {
-        return .init(
-            name: self.name,
-            profileImageUrl: self.profileImageUrl,
-            socialType: self.socialType,
-            activeTraineeCount: self.trainer?.activeTraineeCount,
-            totalTraineeCount: self.trainer?.totalTraineeCount
-        )
-    }
-}
-
 public extension EditUserInfoEntity {
     func toDTO() -> PutMyInfoReqDTO {
         return .init(

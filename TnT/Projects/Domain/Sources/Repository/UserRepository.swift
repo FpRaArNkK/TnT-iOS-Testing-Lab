@@ -12,9 +12,9 @@ import Foundation
 /// - 실제 네트워크 요청은 이 인터페이스를 구현한 `UserRepositoryImpl`에서 수행됩니다.
 public protocol UserRepository {
     /// 로그인 세션 유효 확인
-    /// - Returns: 세션 유효 시, 멤버 타입 정보를 포함한 응답 DTO (`GetSessionCheckResDTO`)
+    /// - Returns: 세션 유효 시, 멤버 타입 정보를 포함한 entity
     /// - Throws: 네트워크 오류 또는 서버에서 반환한 오류를 발생시킬 수 있음
-    func getSessionCheck() async throws -> GetSessionCheckResDTO
+    func getSessionCheck() async throws -> SessionCheckEntity
     
     /// 소셜 로그인 요청
     /// - Parameter reqDTO: 소셜 로그인 요청에 필요한 데이터 (액세스 토큰 등)
@@ -41,9 +41,9 @@ public protocol UserRepository {
     func postWithdrawal() async throws -> PostWithdrawalResDTO
     
     /// 마이페이지 정보 요청
-    /// - Returns: 마이페이지 표시에 필요한 응답 DTO (`GetMyPageInfoResDTO`)
+    /// - Returns: 마이페이지 표시에 필요한 응답 entity
     /// - Throws: 네트워크 오류 또는 서버에서 반환한 오류를 발생시킬 수 있음
-    func getMyPageInfo() async throws -> GetMyPageInfoResDTO
+    func getMyPageInfo() async throws -> UserMyPageEntity
     
     /// 마이페이지 정보 수정 요청
     /// - Returns: 마이페이지 정보 수정 응답 DTO

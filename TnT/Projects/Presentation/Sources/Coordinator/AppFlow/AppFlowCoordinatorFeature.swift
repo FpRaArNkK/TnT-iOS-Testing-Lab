@@ -165,7 +165,7 @@ public struct AppFlowCoordinatorFeature {
                 switch action {
                 case .checkSession:
                     return .run { send in
-                        let result: GetSessionCheckResDTO? = try? await userUseCaseRepo.getSessionCheck()
+                        let result: SessionCheckEntity? = try? await userUseCaseRepo.getSessionCheck()
                         let decision: SessionBootstrapDecision = SessionBootstrapPolicy.resolve(
                             sessionCheck: result
                         )
