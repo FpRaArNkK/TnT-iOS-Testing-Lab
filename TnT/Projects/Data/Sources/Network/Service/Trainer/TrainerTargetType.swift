@@ -29,7 +29,7 @@ public enum TrainerTargetType {
     /// 관리 중인 회원 목록 요청
     case getActiveTraineesList
     /// PT 수업 추가
-    case postLesson(reqDTO: PostLessonReqDTO)
+    case postLesson(entity: PostLessonEntity)
     /// PT 수업 완료 처리
     case putCompleteLesson(lessonId: Int)
 }
@@ -67,7 +67,13 @@ extension TrainerTargetType: TargetType {
     
     var method: HTTPMethod {
         switch self {
-        case .getVerifyInvitationCode, .getFirstInvitationCode, .getDateLessonList, .getMemebersList, .getConnectedTraineeInfo, .getMonthlyLessonList, .getActiveTraineesList:
+        case .getVerifyInvitationCode,
+             .getFirstInvitationCode,
+             .getDateLessonList,
+             .getMemebersList,
+             .getConnectedTraineeInfo,
+             .getMonthlyLessonList,
+             .getActiveTraineesList:
             return .get
             
         case .putReissuanceInvitationCode, .putCompleteLesson:
@@ -80,7 +86,13 @@ extension TrainerTargetType: TargetType {
     
     var task: RequestTask {
         switch self {
-        case .getVerifyInvitationCode, .getFirstInvitationCode, .getDateLessonList, .putReissuanceInvitationCode, .getMemebersList, .getActiveTraineesList, .putCompleteLesson:
+        case .getVerifyInvitationCode,
+             .getFirstInvitationCode,
+             .getDateLessonList,
+             .putReissuanceInvitationCode,
+             .getMemebersList,
+             .getActiveTraineesList,
+             .putCompleteLesson:
             return .requestPlain
             
         case let .getMonthlyLessonList(year, month):
@@ -95,14 +107,20 @@ extension TrainerTargetType: TargetType {
                 "traineeId": traineeId
             ], encoding: .url)
             
-        case .postLesson(let reqDTO):
-            return .requestJSONEncodable(encodable: reqDTO)
+        case .postLesson(let entity):
+            return .requestJSONEncodable(encodable: entity.toRequestPayload())
         }
     }
     
     var headers: [String: String]? {
         switch self {
-        case .getVerifyInvitationCode, .getDateLessonList, .putReissuanceInvitationCode, .getMemebersList, .getMonthlyLessonList, .postLesson, .getActiveTraineesList:
+        case .getVerifyInvitationCode,
+             .getDateLessonList,
+             .putReissuanceInvitationCode,
+             .getMemebersList,
+             .getMonthlyLessonList,
+             .postLesson,
+             .getActiveTraineesList:
             return ["Content-Type": "application/json"]
             
         case .getFirstInvitationCode, .getConnectedTraineeInfo, .putCompleteLesson:

@@ -23,15 +23,18 @@ public struct TraineeRepositoryImpl: TraineeRepository {
         self.networkService = networkService
     }
     
-    public func postConnectTrainer(_ reqDTO: PostConnectTrainerReqDTO) async throws -> PostConnectTrainerResDTO {
+    public func postConnectTrainer(_ entity: PostConnectTrainerEntity) async throws -> PostConnectTrainerResDTO {
         return try await networkService.request(
-            TraineeTargetType.postConnectTrainer(reqDto: reqDTO),
+            TraineeTargetType.postConnectTrainer(entity: entity),
             decodingType: PostConnectTrainerResDTO.self
         )
     }
     
-    public func postTraineeDietRecord(_ reqDTO: PostTraineeDietRecordReqDTO, imgData: Data?) async throws -> PostTraineeDietRecordResDTO {
-        return try await networkService.request(TraineeTargetType.postTraineeDietRecord(reqDto: reqDTO, imgData: imgData), decodingType: PostTraineeDietRecordResDTO.self)
+    public func postTraineeDietRecord(_ entity: PostTraineeDietRecordEntity, imgData: Data?) async throws {
+        let _: EmptyResponse = try await networkService.request(
+            TraineeTargetType.postTraineeDietRecord(entity: entity, imgData: imgData),
+            decodingType: EmptyResponse.self
+        )
     }
     
     public func getActiveDateList(startDate: String, endDate: String) async throws -> [Date] {

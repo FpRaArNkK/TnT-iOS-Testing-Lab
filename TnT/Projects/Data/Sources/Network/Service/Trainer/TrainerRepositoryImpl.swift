@@ -80,11 +80,17 @@ public struct TrainerRepositoryImpl: TrainerRepository {
         return response.toEntity()
     }
     
-    public func postLesson(reqDTO: PostLessonReqDTO) async throws -> PostLessonResDTO {
-        return try await networkService.request(TrainerTargetType.postLesson(reqDTO: reqDTO), decodingType: PostLessonResDTO.self)
+    public func postLesson(_ entity: PostLessonEntity) async throws {
+        let _: EmptyResponse = try await networkService.request(
+            TrainerTargetType.postLesson(entity: entity),
+            decodingType: EmptyResponse.self
+        )
     }
     
-    public func putCompleteLesson(lessonId: Int) async throws -> PutCompleteLessonResDTO {
-        return try await networkService.request(TrainerTargetType.putCompleteLesson(lessonId: lessonId), decodingType: PutCompleteLessonResDTO.self)
+    public func putCompleteLesson(lessonId: Int) async throws {
+        let _: EmptyResponse = try await networkService.request(
+            TrainerTargetType.putCompleteLesson(lessonId: lessonId),
+            decodingType: EmptyResponse.self
+        )
     }
 }

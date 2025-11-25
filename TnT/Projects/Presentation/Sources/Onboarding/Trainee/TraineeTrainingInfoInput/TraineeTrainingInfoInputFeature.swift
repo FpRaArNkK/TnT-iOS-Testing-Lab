@@ -135,7 +135,7 @@ public struct TraineeTrainingInfoInputFeature {
             case .api(let action):
                 switch action {
                 case .verifyInvitationCode(let code):
-                    guard let request: PostConnectTrainerReqDTO = traineeUseCase.makeConnectTrainerRequest(
+                    guard let request: PostConnectTrainerEntity = traineeUseCase.makeConnectTrainerRequest(
                         invitationCode: code,
                         startDate: state.startDate,
                         currentCount: state.currentCount,

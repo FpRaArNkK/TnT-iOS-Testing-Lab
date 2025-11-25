@@ -65,7 +65,7 @@ final class TrainerSessionDraftValidatorTests: XCTestCase {
         let startTime: Date = calendar.date(from: DateComponents(hour: 10, minute: 0))!
         let endTime: Date = calendar.date(from: DateComponents(hour: 11, minute: 0))!
 
-        let result: PostLessonReqDTO? = TrainerSessionDraftValidator.makeRequest(
+        let result: PostLessonEntity? = TrainerSessionDraftValidator.makeRequest(
             date: date,
             startTime: startTime,
             endTime: endTime,
@@ -78,7 +78,7 @@ final class TrainerSessionDraftValidatorTests: XCTestCase {
     }
 
     func test_makeRequest_returnsNil_whenRequiredInputIsMissing() {
-        let result: PostLessonReqDTO? = TrainerSessionDraftValidator.makeRequest(
+        let result: PostLessonEntity? = TrainerSessionDraftValidator.makeRequest(
             date: nil,
             startTime: nil,
             endTime: nil,

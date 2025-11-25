@@ -269,14 +269,14 @@ public struct TraineeAddDietRecordFeature {
             case .api(let action):
                 switch action {
                 case .registerDietRecord:
-                    guard let request: PostTraineeDietRecordReqDTO = DietRecordDraftValidator.makeRequest(
+                    guard let request: PostTraineeDietRecordEntity = DietRecordDraftValidator.makeRequest(
                         dietDate: state.dietDate,
                         dietTime: state.dietTime,
                         dietType: state.dietType,
                         dietInfo: state.dietInfo
                     ) else { return .none }
                     return .run { [state] send in
-                        let result = try await traineeRepoUseCase.postTraineeDietRecord(
+                        try await traineeRepoUseCase.postTraineeDietRecord(
                             request,
                             imgData: state.dietImageData
                         )

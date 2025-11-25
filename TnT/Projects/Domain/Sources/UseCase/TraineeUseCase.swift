@@ -30,13 +30,13 @@ public protocol TraineeUseCase {
         startDate: String,
         currentCount: String,
         totalCount: String
-    ) -> PostConnectTrainerReqDTO?
+    ) -> PostConnectTrainerEntity?
     
     // MARK: API Call
     /// API Call - 트레이너 초대 코드 인증 API 호출
     func verifyTrainerInvitationCode(_ code: String) async throws -> InvitationCodeVerificationResult
     /// API Call - 트레이니 - 트레이너 연결 API 호출
-    func connectTrainer(_ reqDTO: PostConnectTrainerReqDTO) async throws -> ConnectionInfoEntity
+    func connectTrainer(_ entity: PostConnectTrainerEntity) async throws -> ConnectionInfoEntity
 }
 
 // MARK: - Default 구현체
@@ -133,13 +133,13 @@ public struct DefaultTraineeUseCase: TraineeUseCase {
         startDate: String,
         currentCount: String,
         totalCount: String
-    ) -> PostConnectTrainerReqDTO? {
+    ) -> PostConnectTrainerEntity? {
         guard let finishedPtCount = Int(currentCount),
               let totalPtCount = Int(totalCount) else {
             return nil
         }
 
-        return PostConnectTrainerReqDTO(
+        return PostConnectTrainerEntity(
             invitationCode: invitationCode,
             startDate: startDate.replacingOccurrences(of: "/", with: "-"),
             totalPtCount: totalPtCount,
@@ -159,8 +159,8 @@ public struct DefaultTraineeUseCase: TraineeUseCase {
         )
     }
     
-    public func connectTrainer(_ reqDTO: PostConnectTrainerReqDTO) async throws -> ConnectionInfoEntity {
-        let resDTO: PostConnectTrainerResDTO = try await traineeRepository.postConnectTrainer(reqDTO)
+    public func connectTrainer(_ entity: PostConnectTrainerEntity) async throws -> ConnectionInfoEntity {
+        let resDTO: PostConnectTrainerResDTO = try await traineeRepository.postConnectTrainer(entity)
         return ConnectionInfoEntity(
             trainerName: resDTO.trainerName,
             traineeName: resDTO.traineeName,
@@ -172,12 +172,12 @@ public struct DefaultTraineeUseCase: TraineeUseCase {
 
 // MARK: Repository
 extension DefaultTraineeUseCase: TraineeRepository {
-    public func postConnectTrainer(_ reqDTO: PostConnectTrainerReqDTO) async throws -> PostConnectTrainerResDTO {
-        return try await traineeRepository.postConnectTrainer(reqDTO)
+    public func postConnectTrainer(_ entity: PostConnectTrainerEntity) async throws -> PostConnectTrainerResDTO {
+        return try await traineeRepository.postConnectTrainer(entity)
     }
     
-    public func postTraineeDietRecord(_ reqDTO: PostTraineeDietRecordReqDTO, imgData: Data?) async throws -> PostTraineeDietRecordResDTO {
-        return try await traineeRepository.postTraineeDietRecord(reqDTO, imgData: imgData)
+    public func postTraineeDietRecord(_ entity: PostTraineeDietRecordEntity, imgData: Data?) async throws {
+        try await traineeRepository.postTraineeDietRecord(entity, imgData: imgData)
     }
     
     public func getActiveDateList(startDate: String, endDate: String) async throws -> [Date] {

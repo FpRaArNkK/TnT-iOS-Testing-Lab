@@ -13,9 +13,9 @@ import Domain
 /// 트레이니 관련 API 요청 타입 정의
 public enum TraineeTargetType {
     /// 트레이너 연결 요청
-    case postConnectTrainer(reqDto: PostConnectTrainerReqDTO)
+    case postConnectTrainer(entity: PostConnectTrainerEntity)
     /// 트레이니 식단 기록 작성
-    case postTraineeDietRecord(reqDto: PostTraineeDietRecordReqDTO, imgData: Data?)
+    case postTraineeDietRecord(entity: PostTraineeDietRecordEntity, imgData: Data?)
     /// 캘린더 수업, 기록 존재하는 날짜 조회
     case getActiveDateList(startDate: String, endDate: String)
     /// 특정 날짜 수업, 기록 조회
@@ -66,16 +66,16 @@ extension TraineeTargetType: TargetType {
                 "endDate": endDate
             ], encoding: .url)
             
-        case .postConnectTrainer(let reqDto):
-            return .requestJSONEncodable(encodable: reqDto)
+        case .postConnectTrainer(let entity):
+            return .requestJSONEncodable(encodable: entity.toRequestPayload())
             
-        case let .postTraineeDietRecord(reqDto, imgData):
+        case let .postTraineeDietRecord(entity, imgData):
             let files: [MultipartFile] = imgData.map {
                 [.init(fieldName: "dietImage", fileName: "dietImage.png", mimeType: "image/png", data: $0)]
             } ?? []
             
             return .uploadMultipart(
-                jsons: [.init(jsonName: "request", json: reqDto)],
+                jsons: [.init(jsonName: "request", json: entity.toRequestPayload())],
                 files: files,
                 additionalFields: [:]
             )

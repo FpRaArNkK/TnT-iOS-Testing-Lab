@@ -60,7 +60,7 @@ public enum TrainerSessionDraftValidator {
         startTime: Date?,
         endTime: Date?,
         traineeId: Int?
-    ) -> PostLessonReqDTO? {
+    ) -> PostLessonEntity? {
         guard let date,
               let startTime,
               let endTime,
@@ -70,7 +70,7 @@ public enum TrainerSessionDraftValidator {
             return nil
         }
 
-        return PostLessonReqDTO(
+        return PostLessonEntity(
             start: start,
             end: end,
             traineeId: traineeId

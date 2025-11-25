@@ -271,7 +271,7 @@ public struct TrainerAddPTSessionFeature {
                     }
                     
                 case .registerPTSession:
-                    guard let request: PostLessonReqDTO = TrainerSessionDraftValidator.makeRequest(
+                    guard let request: PostLessonEntity = TrainerSessionDraftValidator.makeRequest(
                         date: state.ptDate,
                         startTime: state.startTime,
                         endTime: state.endTime,
@@ -279,7 +279,7 @@ public struct TrainerAddPTSessionFeature {
                     ) else { return .none }
                     
                     return .run { send in
-                        let _ = try await trainerRepoUseCase.postLesson(reqDTO: request)
+                        let _ = try await trainerRepoUseCase.postLesson(request)
                         await send(.setPopUp(.sessionAdded))
                     }
                 }

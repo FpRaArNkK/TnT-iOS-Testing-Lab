@@ -36,8 +36,8 @@ public protocol TrainerRepository {
     func getActiveTraineesList() async throws -> GetActiveTraineesListResEntity
     
     /// PT 수업 추가
-    func postLesson(reqDTO: PostLessonReqDTO) async throws -> PostLessonResDTO
+    func postLesson(_ entity: PostLessonEntity) async throws
     
     /// PT 수업 완료 처리
-    func putCompleteLesson(lessonId: Int) async throws -> PutCompleteLessonResDTO
+    func putCompleteLesson(lessonId: Int) async throws
 }

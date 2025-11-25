@@ -10,7 +10,7 @@ import Foundation
 @testable import Domain
 
 struct StubUserRepository: UserRepository {
-    func getSessionCheck() async throws -> GetSessionCheckResDTO {
+    func getSessionCheck() async throws -> SessionCheckEntity {
         fatalError("Not used in validation tests")
     }
 
@@ -22,19 +22,19 @@ struct StubUserRepository: UserRepository {
         fatalError("Not used in validation tests")
     }
 
-    func postLogout() async throws -> PostLogoutResDTO {
+    func postLogout() async throws {
         fatalError("Not used in validation tests")
     }
 
-    func postWithdrawal() async throws -> PostWithdrawalResDTO {
+    func postWithdrawal() async throws {
         fatalError("Not used in validation tests")
     }
 
-    func getMyPageInfo() async throws -> GetMyPageInfoResDTO {
+    func getMyPageInfo() async throws -> UserMyPageEntity {
         fatalError("Not used in validation tests")
     }
 
-    func putMyInfo(_ entity: EditUserInfoEntity) async throws -> EmptyResponse {
+    func putMyInfo(_ entity: EditUserInfoEntity) async throws {
         fatalError("Not used in validation tests")
     }
 }
@@ -73,21 +73,21 @@ struct StubTrainerRepository: TrainerRepository {
         fatalError("Not used in validation tests")
     }
 
-    func postLesson(reqDTO: PostLessonReqDTO) async throws -> PostLessonResDTO {
+    func postLesson(_ entity: PostLessonEntity) async throws {
         fatalError("Not used in validation tests")
     }
 
-    func putCompleteLesson(lessonId: Int) async throws -> PutCompleteLessonResDTO {
+    func putCompleteLesson(lessonId: Int) async throws {
         fatalError("Not used in validation tests")
     }
 }
 
 struct StubTraineeRepository: TraineeRepository {
-    func postConnectTrainer(_ reqDTO: PostConnectTrainerReqDTO) async throws -> PostConnectTrainerResDTO {
+    func postConnectTrainer(_ entity: PostConnectTrainerEntity) async throws -> PostConnectTrainerResDTO {
         fatalError("Not used in validation tests")
     }
 
-    func postTraineeDietRecord(_ reqDTO: PostTraineeDietRecordReqDTO, imgData: Data?) async throws -> PostTraineeDietRecordResDTO {
+    func postTraineeDietRecord(_ entity: PostTraineeDietRecordEntity, imgData: Data?) async throws {
         fatalError("Not used in validation tests")
     }
 

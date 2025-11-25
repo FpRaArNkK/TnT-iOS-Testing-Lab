@@ -114,7 +114,7 @@ final class TraineeValidationUseCaseTests: XCTestCase {
     }
 
     func test_makeConnectTrainerRequest_normalizesSlashDateAndParsesCounts() {
-        let result: PostConnectTrainerReqDTO? = sut.makeConnectTrainerRequest(
+        let result: PostConnectTrainerEntity? = sut.makeConnectTrainerRequest(
             invitationCode: "ABCD1234",
             startDate: "2025/01/17",
             currentCount: "4",
@@ -128,7 +128,7 @@ final class TraineeValidationUseCaseTests: XCTestCase {
     }
 
     func test_makeConnectTrainerRequest_returnsNil_whenCountsCannotBeParsed() {
-        let result: PostConnectTrainerReqDTO? = sut.makeConnectTrainerRequest(
+        let result: PostConnectTrainerEntity? = sut.makeConnectTrainerRequest(
             invitationCode: "ABCD1234",
             startDate: "2025/01/17",
             currentCount: "네 번",

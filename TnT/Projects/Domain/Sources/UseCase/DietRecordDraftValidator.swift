@@ -57,7 +57,7 @@ public enum DietRecordDraftValidator {
         dietTime: Date?,
         dietType: DietType?,
         dietInfo: String
-    ) -> PostTraineeDietRecordReqDTO? {
+    ) -> PostTraineeDietRecordEntity? {
         guard let dietDate,
               let dietTime,
               let dietType,
@@ -65,7 +65,7 @@ public enum DietRecordDraftValidator {
             return nil
         }
 
-        return PostTraineeDietRecordReqDTO(
+        return PostTraineeDietRecordEntity(
             date: combinedDate,
             dietType: dietType.rawValue,
             memo: dietInfo

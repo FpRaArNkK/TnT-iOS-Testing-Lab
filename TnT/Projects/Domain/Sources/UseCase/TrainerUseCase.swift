@@ -45,11 +45,11 @@ public struct DefaultTrainerUseCase: TrainerRepository {
         return try await trainerRepository.getActiveTraineesList()
     }
     
-    public func postLesson(reqDTO: PostLessonReqDTO) async throws -> PostLessonResDTO {
-        return try await trainerRepository.postLesson(reqDTO: reqDTO)
+    public func postLesson(_ entity: PostLessonEntity) async throws {
+        try await trainerRepository.postLesson(entity)
     }
     
-    public func putCompleteLesson(lessonId: Int) async throws -> PutCompleteLessonResDTO {
-        return try await trainerRepository.putCompleteLesson(lessonId: lessonId)
+    public func putCompleteLesson(lessonId: Int) async throws {
+        try await trainerRepository.putCompleteLesson(lessonId: lessonId)
     }
 }

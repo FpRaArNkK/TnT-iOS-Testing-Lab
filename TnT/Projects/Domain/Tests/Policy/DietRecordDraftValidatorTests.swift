@@ -62,7 +62,7 @@ final class DietRecordDraftValidatorTests: XCTestCase {
         let dietDate: Date = calendar.date(from: DateComponents(year: 2025, month: 1, day: 17))!
         let dietTime: Date = calendar.date(from: DateComponents(hour: 8, minute: 30))!
 
-        let result: PostTraineeDietRecordReqDTO? = DietRecordDraftValidator.makeRequest(
+        let result: PostTraineeDietRecordEntity? = DietRecordDraftValidator.makeRequest(
             dietDate: dietDate,
             dietTime: dietTime,
             dietType: .breakfast,
@@ -75,7 +75,7 @@ final class DietRecordDraftValidatorTests: XCTestCase {
     }
 
     func test_makeRequest_returnsNil_whenRequiredInputIsMissing() {
-        let result: PostTraineeDietRecordReqDTO? = DietRecordDraftValidator.makeRequest(
+        let result: PostTraineeDietRecordEntity? = DietRecordDraftValidator.makeRequest(
             dietDate: nil,
             dietTime: nil,
             dietType: nil,
