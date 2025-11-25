@@ -190,6 +190,24 @@ final class TrainerRepositoryImplTests: XCTestCase {
         XCTAssertEqual(result.first?.date.toString(format: .yyyyMMdd), "2025-11-21")
         XCTAssertEqual(networkService.requestedPaths, ["/lessons/calendar"])
     }
+
+    func test_postLesson_usesLessonsPathAndEncodesEntityPayload() async throws {
+        let networkService: FakeTrainerNetworkService = FakeTrainerNetworkService()
+        let sut: TrainerRepositoryImpl = TrainerRepositoryImpl(networkService: networkService)
+
+        try await sut.postLesson(
+            .init(
+                start: "2025-01-17T10:00:00Z",
+                end: "2025-01-17T11:00:00Z",
+                traineeId: 7
+            )
+        )
+
+        XCTAssertEqual(networkService.requestedPaths, ["lessons"])
+        XCTAssertEqual(networkService.lastJSONBody?["start"] as? String, "2025-01-17T10:00:00Z")
+        XCTAssertEqual(networkService.lastJSONBody?["end"] as? String, "2025-01-17T11:00:00Z")
+        XCTAssertEqual(networkService.lastJSONBody?["traineeId"] as? Int, 7)
+    }
 }
 
 private final class FakeTrainerNetworkService: NetworkServing {
@@ -201,6 +219,7 @@ private final class FakeTrainerNetworkService: NetworkServing {
     private let activeTraineesListResultData: Data
     private let connectedTraineeInfoResultData: Data
     private(set) var requestedPaths: [String] = []
+    private(set) var lastJSONBody: [String: Any]?
 
     init(
         verifyInvitationCodeResultData: Data = Data("""
@@ -268,6 +287,15 @@ private final class FakeTrainerNetworkService: NetworkServing {
         decodingType: T.Type
     ) async throws -> T where T: Decodable {
         requestedPaths.append(target.path)
+        lastJSONBody = nil
+
+        switch target.task {
+        case .requestJSONEncodable(let encodable):
+            let data: Data = try JSONEncoder().encode(encodable)
+            lastJSONBody = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        default:
+            break
+        }
 
         let decoder: JSONDecoder = JSONDecoder(setting: .defaultSetting)
 
@@ -300,6 +328,11 @@ private final class FakeTrainerNetworkService: NetworkServing {
 
         if decodingType == GetConnectedTraineeInfoResponseDTO.self {
             return try decoder.decode(decodingType, from: connectedTraineeInfoResultData)
+        }
+
+        if decodingType == EmptyResponse.self,
+           let response: T = EmptyResponse() as? T {
+            return response
         }
 
         fatalError("Unhandled decoding type: \(decodingType)")

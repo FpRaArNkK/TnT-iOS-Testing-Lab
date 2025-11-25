@@ -141,7 +141,7 @@ public struct TrainerHomeFeature {
                 case .tapSessionCompleted(let id):
                     guard let id = Int(id) else { return .none }
                     return .run { send in
-                        let _: PutCompleteLessonResDTO = try await trainerRepoUseCase.putCompleteLesson(lessonId: id)
+                        try await trainerRepoUseCase.putCompleteLesson(lessonId: id)
                         await send(.view(.completeToastMessage))
                         await send(.view(.calendarDateTap))
                     }

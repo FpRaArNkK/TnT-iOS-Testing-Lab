@@ -132,21 +132,17 @@ final class UserRepositoryImplTests: XCTestCase {
     }
 
     func test_postLogout_usesLogoutTarget() async throws {
-        let networkService: FakeNetworkService = FakeNetworkService(
-            logoutResult: PostLogoutResDTO(sessionId: "session-123")
-        )
+        let networkService: FakeNetworkService = FakeNetworkService()
         let sut: UserRepositoryImpl = UserRepositoryImpl(networkService: networkService)
 
-        let result: PostLogoutResDTO = try await sut.postLogout()
+        try await sut.postLogout()
 
-        XCTAssertEqual(result.sessionId, "session-123")
         XCTAssertEqual(networkService.requestedPaths, ["/logout"])
     }
 }
 
 private final class FakeNetworkService: NetworkServing {
     private let sessionCheckResultData: Data
-    private let logoutResult: PostLogoutResDTO
     private let socialLoginResultData: Data
     private let signUpResultData: Data
     private let myPageInfoResultData: Data
@@ -159,7 +155,6 @@ private final class FakeNetworkService: NetworkServing {
           "memberType": ""
         }
         """.utf8),
-        logoutResult: PostLogoutResDTO = .init(sessionId: ""),
         socialLoginResultData: Data = Data("""
         {
           "sessionId": null,
@@ -191,7 +186,6 @@ private final class FakeNetworkService: NetworkServing {
         """.utf8)
     ) {
         self.sessionCheckResultData = sessionCheckResultData
-        self.logoutResult = logoutResult
         self.socialLoginResultData = socialLoginResultData
         self.signUpResultData = signUpResultData
         self.myPageInfoResultData = myPageInfoResultData
@@ -203,8 +197,9 @@ private final class FakeNetworkService: NetworkServing {
     ) async throws -> T where T: Decodable {
         requestedPaths.append(target.path)
 
-        if let result: T = logoutResult as? T {
-            return result
+        if decodingType == EmptyResponse.self,
+           let response: T = EmptyResponse() as? T {
+            return response
         }
 
         let decoder: JSONDecoder = JSONDecoder(setting: .defaultSetting)

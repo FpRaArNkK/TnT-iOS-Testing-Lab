@@ -51,13 +51,19 @@ public struct UserRepositoryImpl: UserRepository {
     }
     
     /// 로그아웃 요청을 수행
-    public func postLogout() async throws -> PostLogoutResDTO {
-        return try await networkService.request(UserTargetType.postLogout, decodingType: PostLogoutResDTO.self)
+    public func postLogout() async throws {
+        let _: EmptyResponse = try await networkService.request(
+            UserTargetType.postLogout,
+            decodingType: EmptyResponse.self
+        )
     }
     
     /// 회원탈퇴 요청을 수행
-    public func postWithdrawal() async throws -> PostWithdrawalResDTO {
-        return try await networkService.request(UserTargetType.postWithdrawal, decodingType: PostWithdrawalResDTO.self)
+    public func postWithdrawal() async throws {
+        let _: EmptyResponse = try await networkService.request(
+            UserTargetType.postWithdrawal,
+            decodingType: EmptyResponse.self
+        )
     }
     
     /// 마이페이지 요청을 수행
@@ -70,8 +76,8 @@ public struct UserRepositoryImpl: UserRepository {
     }
     
     ///  내 정보 수정 요청을 수행
-    public func putMyInfo(_ entity: EditUserInfoEntity) async throws -> EmptyResponse {
-        return try await networkService.request(
+    public func putMyInfo(_ entity: EditUserInfoEntity) async throws {
+        let _: EmptyResponse = try await networkService.request(
             UserTargetType.putMyInfo(entity: entity),
             decodingType: EmptyResponse.self
         )

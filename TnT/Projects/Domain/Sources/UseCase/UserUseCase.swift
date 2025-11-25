@@ -138,19 +138,19 @@ extension DefaultUserUseCase: UserRepository {
         return try await userRepostiory.postSignUp(entity)
     }
     
-    public func postLogout() async throws -> PostLogoutResDTO {
-        return try await userRepostiory.postLogout()
+    public func postLogout() async throws {
+        try await userRepostiory.postLogout()
     }
     
-    public func postWithdrawal() async throws -> PostWithdrawalResDTO {
-        return try await userRepostiory.postWithdrawal()
+    public func postWithdrawal() async throws {
+        try await userRepostiory.postWithdrawal()
     }
     
     public func getMyPageInfo() async throws -> UserMyPageEntity {
         return try await userRepostiory.getMyPageInfo()
     }
     
-    public func putMyInfo(_ entity: EditUserInfoEntity) async throws -> EmptyResponse {
-        return try await userRepostiory.putMyInfo(entity)
+    public func putMyInfo(_ entity: EditUserInfoEntity) async throws {
+        try await userRepostiory.putMyInfo(entity)
     }
 }

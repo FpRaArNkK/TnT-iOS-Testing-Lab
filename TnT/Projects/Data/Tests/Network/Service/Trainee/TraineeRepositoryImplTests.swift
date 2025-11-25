@@ -47,7 +47,7 @@ final class TraineeRepositoryImplTests: XCTestCase {
         let sut: TraineeRepositoryImpl = TraineeRepositoryImpl(networkService: networkService)
 
         let result: PostConnectTrainerResDTO = try await sut.postConnectTrainer(
-            .init(
+            PostConnectTrainerEntity(
                 invitationCode: "ABCD1234",
                 startDate: "2025-01-17",
                 totalPtCount: 10,
@@ -117,6 +117,25 @@ final class TraineeRepositoryImplTests: XCTestCase {
         XCTAssertEqual(result.imageUrl, "https://example.com/lunch.png")
         XCTAssertEqual(networkService.requestedPaths, ["/diets/9"])
     }
+
+    func test_postTraineeDietRecord_usesMultipartRequestPayload() async throws {
+        let networkService: FakeTraineeNetworkService = FakeTraineeNetworkService()
+        let sut: TraineeRepositoryImpl = TraineeRepositoryImpl(networkService: networkService)
+
+        try await sut.postTraineeDietRecord(
+            .init(
+                date: "2025-01-17T08:30:00Z",
+                dietType: "breakfast",
+                memo: "오트밀"
+            ),
+            imgData: nil
+        )
+
+        XCTAssertEqual(networkService.requestedPaths, ["/diets"])
+        XCTAssertEqual(networkService.lastJSONBody?["date"] as? String, "2025-01-17T08:30:00Z")
+        XCTAssertEqual(networkService.lastJSONBody?["dietType"] as? String, "breakfast")
+        XCTAssertEqual(networkService.lastJSONBody?["memo"] as? String, "오트밀")
+    }
 }
 
 private final class FakeTraineeNetworkService: NetworkServing {
@@ -126,6 +145,7 @@ private final class FakeTraineeNetworkService: NetworkServing {
     private let dietRecordDetailResultData: Data
     private(set) var requestedPaths: [String] = []
     private(set) var lastParameters: [String: Any]?
+    private(set) var lastJSONBody: [String: Any]?
 
     init(
         activeDateListResultData: Data = Data("""
@@ -169,10 +189,21 @@ private final class FakeTraineeNetworkService: NetworkServing {
         decodingType: T.Type
     ) async throws -> T where T: Decodable {
         requestedPaths.append(target.path)
+        lastJSONBody = nil
 
         switch target.task {
         case .requestParameters(let parameters, _):
             lastParameters = parameters
+        case .requestJSONEncodable(let encodable):
+            lastParameters = nil
+            let data: Data = try JSONEncoder().encode(encodable)
+            lastJSONBody = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        case .uploadMultipart(let jsons, _, _):
+            lastParameters = nil
+            if let json = jsons.first?.json {
+                let data: Data = try JSONEncoder().encode(json)
+                lastJSONBody = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+            }
         default:
             lastParameters = nil
         }
@@ -193,6 +224,11 @@ private final class FakeTraineeNetworkService: NetworkServing {
 
         if decodingType == DietResDTO.self {
             return try decoder.decode(decodingType, from: dietRecordDetailResultData)
+        }
+
+        if decodingType == EmptyResponse.self,
+           let response: T = EmptyResponse() as? T {
+            return response
         }
 
         fatalError("Unhandled decoding type: \(decodingType)")
