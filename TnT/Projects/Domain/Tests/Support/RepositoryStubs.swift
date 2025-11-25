@@ -14,11 +14,11 @@ struct StubUserRepository: UserRepository {
         fatalError("Not used in validation tests")
     }
 
-    func postSocialLogin(_ reqDTO: PostSocialLoginReqDTO) async throws -> PostSocialLoginResEntity {
+    func postSocialLogin(_ entity: PostSocialEntity) async throws -> PostSocialLoginResEntity {
         fatalError("Not used in validation tests")
     }
 
-    func postSignUp(_ reqDTO: PostSignUpReqDTO, profileImage: Data?) async throws -> PostSignUpResEntity {
+    func postSignUp(_ entity: PostSignUpEntity) async throws -> PostSignUpResEntity {
         fatalError("Not used in validation tests")
     }
 
@@ -34,7 +34,7 @@ struct StubUserRepository: UserRepository {
         fatalError("Not used in validation tests")
     }
 
-    func putMyInfo(_ reqDTO: PutMyInfoReqDTO, profileImage: Data?) async throws -> EmptyResponse {
+    func putMyInfo(_ entity: EditUserInfoEntity) async throws -> EmptyResponse {
         fatalError("Not used in validation tests")
     }
 }

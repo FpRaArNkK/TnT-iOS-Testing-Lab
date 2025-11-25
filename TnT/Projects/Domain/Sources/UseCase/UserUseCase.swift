@@ -130,12 +130,12 @@ extension DefaultUserUseCase: UserRepository {
         return try await userRepostiory.getSessionCheck()
     }
     
-    public func postSocialLogin(_ reqDTO: PostSocialLoginReqDTO) async throws -> PostSocialLoginResEntity {
-        return try await userRepostiory.postSocialLogin(reqDTO)
+    public func postSocialLogin(_ entity: PostSocialEntity) async throws -> PostSocialLoginResEntity {
+        return try await userRepostiory.postSocialLogin(entity)
     }
 
-    public func postSignUp(_ reqDTO: PostSignUpReqDTO, profileImage: Data?) async throws -> PostSignUpResEntity {
-        return try await userRepostiory.postSignUp(reqDTO, profileImage: profileImage)
+    public func postSignUp(_ entity: PostSignUpEntity) async throws -> PostSignUpResEntity {
+        return try await userRepostiory.postSignUp(entity)
     }
     
     public func postLogout() async throws -> PostLogoutResDTO {
@@ -150,7 +150,7 @@ extension DefaultUserUseCase: UserRepository {
         return try await userRepostiory.getMyPageInfo()
     }
     
-    public func putMyInfo(_ reqDTO: PutMyInfoReqDTO, profileImage: Data?) async throws -> EmptyResponse {
-        return try await userRepostiory.putMyInfo(reqDTO, profileImage: profileImage)
+    public func putMyInfo(_ entity: EditUserInfoEntity) async throws -> EmptyResponse {
+        return try await userRepostiory.putMyInfo(entity)
     }
 }

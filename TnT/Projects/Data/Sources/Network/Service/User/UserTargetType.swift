@@ -16,9 +16,9 @@ public enum UserTargetType {
     /// 로그인 세션 유효 확인
     case getSessionCheck
     /// 소셜 로그인 요청
-    case postSocialLogin(reqDTO: PostSocialLoginReqDTO)
+    case postSocialLogin(entity: PostSocialEntity)
     /// 회원가입 요청
-    case postSignUp(reqDTO: PostSignUpReqDTO, imgData: Data?)
+    case postSignUp(entity: PostSignUpEntity)
     /// 로그아웃 요청
     case postLogout
     /// 회원 탈퇴 요청
@@ -26,7 +26,7 @@ public enum UserTargetType {
     /// 마이페이지 정보 요청
     case getMyPageInfo
     /// 회원 정보 수정 요청
-    case putMyInfo(reqDTO: PutMyInfoReqDTO, imgData: Data?)
+    case putMyInfo(entity: EditUserInfoEntity)
 }
 
 extension UserTargetType: TargetType {
@@ -74,14 +74,17 @@ extension UserTargetType: TargetType {
         case .getSessionCheck, .postLogout, .postWithdrawal, .getMyPageInfo:
             return .requestPlain
         
-        case .postSocialLogin(let reqDto):
-            return .requestJSONEncodable(encodable: reqDto)
+        case .postSocialLogin(let entity):
+            return .requestJSONEncodable(encodable: entity.toRequestPayload())
             
-        case let .postSignUp(reqDto, imgData):
-            return makeProfileMultipartUpload(dto: reqDto, imageData: imgData)
+        case let .postSignUp(entity):
+            guard let payload: PostSignUpRequestPayload = entity.toRequestPayload() else {
+                return .requestPlain
+            }
+            return makeProfileMultipartUpload(dto: payload, imageData: entity.imageData)
             
-        case let .putMyInfo(reqDto, imgData):
-            return makeProfileMultipartUpload(dto: reqDto, imageData: imgData)
+        case let .putMyInfo(entity):
+            return makeProfileMultipartUpload(dto: entity.toRequestPayload(), imageData: entity.profileImage)
         }
     }
     

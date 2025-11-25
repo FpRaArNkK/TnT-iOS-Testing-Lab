@@ -17,18 +17,17 @@ public protocol UserRepository {
     func getSessionCheck() async throws -> SessionCheckEntity
     
     /// 소셜 로그인 요청
-    /// - Parameter reqDTO: 소셜 로그인 요청에 필요한 데이터 (액세스 토큰 등)
+    /// - Parameter entity: 소셜 로그인 요청에 필요한 데이터
     /// - Returns: 로그인 성공 시, 사용자 정보를 포함한 응답 entity
     /// - Throws: 네트워크 오류 또는 서버에서 반환한 오류를 발생시킬 수 있음
-    func postSocialLogin(_ reqDTO: PostSocialLoginReqDTO) async throws -> PostSocialLoginResEntity
+    func postSocialLogin(_ entity: PostSocialEntity) async throws -> PostSocialLoginResEntity
     
     /// 회원가입 요청
     /// - Parameters:
-    ///   - reqDTO: 회원가입 요청에 필요한 데이터 (이름, 생년월일, 키, 몸무게 등)
-    ///   - profileImage: 사용자가 업로드한 프로필 이미지 (옵션)
+    ///   - entity: 회원가입 요청에 필요한 데이터
     /// - Returns: 회원가입 성공 시, 사용자 정보를 포함한 응답 entity
     /// - Throws: 네트워크 오류 또는 서버에서 반환한 오류를 발생시킬 수 있음
-    func postSignUp(_ reqDTO: PostSignUpReqDTO, profileImage: Data?) async throws -> PostSignUpResEntity
+    func postSignUp(_ entity: PostSignUpEntity) async throws -> PostSignUpResEntity
     
     /// 로그아웃 요청
     /// - Returns: 로그아웃 완료시 SessionID 포함한 응답 DTO (`PostLogoutResDTO`)
@@ -48,5 +47,5 @@ public protocol UserRepository {
     /// 마이페이지 정보 수정 요청
     /// - Returns: 마이페이지 정보 수정 응답 DTO
     /// - Throws: 네트워크 오류 또는 서버에서 반환한 오류를 발생시킬 수 있음
-    func putMyInfo(_ reqDTO: PutMyInfoReqDTO, profileImage: Data?) async throws -> EmptyResponse
+    func putMyInfo(_ entity: EditUserInfoEntity) async throws -> EmptyResponse
 }

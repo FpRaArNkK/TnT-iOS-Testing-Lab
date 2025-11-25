@@ -28,7 +28,7 @@ final class UserRepositoryImplTests: XCTestCase {
         let sut: UserRepositoryImpl = UserRepositoryImpl(networkService: networkService)
 
         let result: PostSocialLoginResEntity = try await sut.postSocialLogin(
-            .init(socialType: "KAKAO", fcmToken: "fcm-token", socialAccessToken: "token", idToken: nil)
+            .init(socialType: .kakao, fcmToken: "fcm-token", socialAccessToken: "token", idToken: nil)
         )
 
         XCTAssertEqual(result.sessionId, "session-123")
@@ -56,8 +56,8 @@ final class UserRepositoryImplTests: XCTestCase {
         let result: PostSignUpResEntity = try await sut.postSignUp(
             .init(
                 fcmToken: "token",
-                memberType: "TRAINER",
-                socialType: "KAKAO",
+                memberType: .trainer,
+                socialType: .kakao,
                 socialId: "social-id",
                 socialEmail: "user@example.com",
                 serviceAgreement: true,
@@ -69,8 +69,7 @@ final class UserRepositoryImplTests: XCTestCase {
                 weight: nil,
                 cautionNote: nil,
                 goalContents: []
-            ),
-            profileImage: nil
+            )
         )
 
         XCTAssertEqual(result.memberType, "TRAINER")

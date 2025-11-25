@@ -224,14 +224,8 @@ public struct CreateProfileFeature {
                     
                 case .postSignUp(let fcmToken):
                     state.$signUpEntity.withLock { $0.fcmToken = fcmToken }
-                    
-                    guard let reqDTO = state.signUpEntity.toDTO() else {
-                        return .none
-                    }
-                    let imgData = state.signUpEntity.imageData
-                    
                     return .run { send in
-                        let result: PostSignUpResEntity = try await userUseRepoCase.postSignUp(reqDTO, profileImage: imgData)
+                        let result: PostSignUpResEntity = try await userUseRepoCase.postSignUp(state.signUpEntity)
                         sessionStorageClient.saveSessionId(result.sessionId)
                         await send(.setNavigating(.trainerSignUpComplete(result)))
                     }

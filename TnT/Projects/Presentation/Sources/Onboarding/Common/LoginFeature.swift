@@ -133,10 +133,8 @@ public struct LoginFeature {
                     }
                     
                 case .postSocialLogin(let entity):
-                    let post: PostSocialLoginReqDTO = entity.toDTO()
-                    
                     return .run { send in
-                        let result: PostSocialLoginResEntity = try await userUseCaseRepo.postSocialLogin(post)
+                        let result: PostSocialLoginResEntity = try await userUseCaseRepo.postSocialLogin(entity)
                         sessionStorageClient.saveSessionId(result.sessionId)
                         
                         switch result.memberType {
