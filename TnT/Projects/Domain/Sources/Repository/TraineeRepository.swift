@@ -13,9 +13,9 @@ import Foundation
 public protocol TraineeRepository {
     /// 트레이너와 트레이니의 연결을 요청합니다.
     /// - Parameter entity: 트레이너 연결을 위한 연결 정보
-    /// - Returns: 연결 성공 시, 연결된 트레이너 정보가 포함된 응답 DTO (`PostConnectTrainerResDTO`)
+    /// - Returns: 연결 성공 시, 연결된 트레이너 정보 entity
     /// - Throws: 네트워크 오류 또는 잘못된 요청 데이터로 인한 서버 오류 발생 가능
-    func postConnectTrainer(_ entity: PostConnectTrainerEntity) async throws -> PostConnectTrainerResDTO
+    func postConnectTrainer(_ entity: PostConnectTrainerEntity) async throws -> ConnectionInfoEntity
     
     /// 회원가입 요청
     /// - Parameters:

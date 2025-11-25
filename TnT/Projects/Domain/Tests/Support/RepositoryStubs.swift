@@ -83,7 +83,7 @@ struct StubTrainerRepository: TrainerRepository {
 }
 
 struct StubTraineeRepository: TraineeRepository {
-    func postConnectTrainer(_ entity: PostConnectTrainerEntity) async throws -> PostConnectTrainerResDTO {
+    func postConnectTrainer(_ entity: PostConnectTrainerEntity) async throws -> ConnectionInfoEntity {
         fatalError("Not used in validation tests")
     }
 

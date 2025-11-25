@@ -46,7 +46,7 @@ final class TraineeRepositoryImplTests: XCTestCase {
         )
         let sut: TraineeRepositoryImpl = TraineeRepositoryImpl(networkService: networkService)
 
-        let result: PostConnectTrainerResDTO = try await sut.postConnectTrainer(
+        let result: ConnectionInfoEntity = try await sut.postConnectTrainer(
             PostConnectTrainerEntity(
                 invitationCode: "ABCD1234",
                 startDate: "2025-01-17",
@@ -57,6 +57,8 @@ final class TraineeRepositoryImplTests: XCTestCase {
 
         XCTAssertEqual(result.trainerName, "민수 트레이너")
         XCTAssertEqual(result.traineeName, "영희")
+        XCTAssertEqual(result.trainerProfileImageUrl?.absoluteString, "https://example.com/trainer.png")
+        XCTAssertEqual(result.traineeProfileImageUrl?.absoluteString, "https://example.com/trainee.png")
         XCTAssertEqual(networkService.requestedPaths, ["/connect-trainer"])
     }
 
@@ -214,7 +216,7 @@ private final class FakeTraineeNetworkService: NetworkServing {
             return try decoder.decode(decodingType, from: activeDateListResultData)
         }
 
-        if decodingType == PostConnectTrainerResDTO.self {
+        if decodingType == PostConnectTrainerResponseDTO.self {
             return try decoder.decode(decodingType, from: connectTrainerResultData)
         }
 

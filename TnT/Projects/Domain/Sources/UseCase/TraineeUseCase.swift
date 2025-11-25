@@ -160,19 +160,13 @@ public struct DefaultTraineeUseCase: TraineeUseCase {
     }
     
     public func connectTrainer(_ entity: PostConnectTrainerEntity) async throws -> ConnectionInfoEntity {
-        let resDTO: PostConnectTrainerResDTO = try await traineeRepository.postConnectTrainer(entity)
-        return ConnectionInfoEntity(
-            trainerName: resDTO.trainerName,
-            traineeName: resDTO.traineeName,
-            trainerProfileImageUrl: resDTO.trainerProfileImageUrl,
-            traineeProfileImageUrl: resDTO.traineeProfileImageUrl
-        )
+        return try await traineeRepository.postConnectTrainer(entity)
     }
 }
 
 // MARK: Repository
 extension DefaultTraineeUseCase: TraineeRepository {
-    public func postConnectTrainer(_ entity: PostConnectTrainerEntity) async throws -> PostConnectTrainerResDTO {
+    public func postConnectTrainer(_ entity: PostConnectTrainerEntity) async throws -> ConnectionInfoEntity {
         return try await traineeRepository.postConnectTrainer(entity)
     }
     

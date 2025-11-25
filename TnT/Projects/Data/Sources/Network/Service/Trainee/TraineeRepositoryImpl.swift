@@ -11,6 +11,22 @@ import Dependencies
 
 import Domain
 
+struct PostConnectTrainerResponseDTO: Decodable {
+    let trainerName: String
+    let traineeName: String
+    let trainerProfileImageUrl: String
+    let traineeProfileImageUrl: String
+
+    func toEntity() -> ConnectionInfoEntity {
+        .init(
+            trainerName: trainerName,
+            traineeName: traineeName,
+            trainerProfileImageUrl: trainerProfileImageUrl,
+            traineeProfileImageUrl: traineeProfileImageUrl
+        )
+    }
+}
+
 /// 트레이니 관련 네트워크 요청을 처리하는 TraineeRepository 구현체
 public struct TraineeRepositoryImpl: TraineeRepository {
     private let networkService: any NetworkServing
@@ -23,11 +39,12 @@ public struct TraineeRepositoryImpl: TraineeRepository {
         self.networkService = networkService
     }
     
-    public func postConnectTrainer(_ entity: PostConnectTrainerEntity) async throws -> PostConnectTrainerResDTO {
-        return try await networkService.request(
+    public func postConnectTrainer(_ entity: PostConnectTrainerEntity) async throws -> ConnectionInfoEntity {
+        let response: PostConnectTrainerResponseDTO = try await networkService.request(
             TraineeTargetType.postConnectTrainer(entity: entity),
-            decodingType: PostConnectTrainerResDTO.self
+            decodingType: PostConnectTrainerResponseDTO.self
         )
+        return response.toEntity()
     }
     
     public func postTraineeDietRecord(_ entity: PostTraineeDietRecordEntity, imgData: Data?) async throws {
