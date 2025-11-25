@@ -16,7 +16,7 @@ struct PostSocialLoginResDTO: Decodable {
     let socialEmail: String?
     let socialType: String?
     let isSignUp: Bool
-    let memberType: MemberTypeResDTO
+    let memberType: SessionMemberTypeDTO
 
     func toEntity() -> PostSocialLoginResEntity {
         .init(
@@ -25,7 +25,7 @@ struct PostSocialLoginResDTO: Decodable {
             socialEmail: socialEmail,
             socialType: socialType,
             isSignUp: isSignUp,
-            memberType: memberType
+            memberType: memberType.toEntity()
         )
     }
 }

@@ -16,11 +16,11 @@ public struct SocialLoginUseCase {
         self.socialLoginRepository = socialLoginRepository
     }
     
-    public func appleLogin() async -> AppleLoginInfo? {
+    public func appleLogin() async -> SocialLoginCredentialEntity? {
         return await socialLoginRepository.appleLogin()
     }
     
-    public func kakaoLogin() async -> KakaoLoginInfo? {
+    public func kakaoLogin() async -> SocialLoginCredentialEntity? {
         return await socialLoginRepository.kakaoLogin()
     }
     

@@ -11,9 +11,9 @@ import Foundation
 /// SNSLoginManager의 인터페이스 프로토콜입니다.
 public protocol SocialLoginRepository {
     /// 애플 로그인을 수행합니다
-    func appleLogin() async -> AppleLoginInfo?
+    func appleLogin() async -> SocialLoginCredentialEntity?
     /// 카카오 로그인을 수행합니다
-    func kakaoLogin() async -> KakaoLoginInfo?
+    func kakaoLogin() async -> SocialLoginCredentialEntity?
     /// FCM 토큰을 가져옵니다
     func getFCMToken() async throws -> String
 }

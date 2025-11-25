@@ -94,7 +94,7 @@ public struct LoginFeature {
                             socialType: .apple,
                             fcmToken: fcmToken ?? "",
                             socialAccessToken: "",
-                            idToken: result.identityToken
+                            idToken: result.idToken
                         )
                         
                         await send(.api(.insertFCMToken(entity: entity)))

@@ -13,6 +13,15 @@ import FirebaseMessaging
 
 import Domain
 
+public enum LoginError: Error {
+    case invalidCredentials
+    case networkFailure
+    case kakaoError
+    case appleError
+    case fcmError
+    case unknown(message: String)
+}
+
 /// SNSLoginManager는 카카오, 애플과 같은 소셜 로그인 및 로그아웃을 위한 헬퍼 클래스입니다.
 /// 소셜 로그인 관련 SDK, API 호출은 모두 이곳에서 관리됩니다.
 public final class SNSLoginManager: NSObject, SocialLoginRepository {
@@ -22,10 +31,10 @@ public final class SNSLoginManager: NSObject, SocialLoginRepository {
     }
     
     // 클로저 저장을 위한 프로퍼티
-    private var appleLoginCompletion: ((AppleLoginInfo?) -> Void)?
+    private var appleLoginCompletion: ((SocialLoginCredentialEntity?) -> Void)?
     
     // 애플 로그인
-    public func appleLogin() async -> AppleLoginInfo? {
+    public func appleLogin() async -> SocialLoginCredentialEntity? {
         
         // 클로저 기반의 비동기 작업을 async/await 방식으로 변환
         await withCheckedContinuation { continuation in
@@ -48,7 +57,7 @@ public final class SNSLoginManager: NSObject, SocialLoginRepository {
     }
     
     // 카카오 로그인
-    public func kakaoLogin() async -> KakaoLoginInfo? {
+    public func kakaoLogin() async -> SocialLoginCredentialEntity? {
         return await loginWithKakao {
             // 카카오 앱의 설치 유무에 따라 로그인 처리
             return UserApi.isKakaoTalkLoginAvailable()
@@ -89,9 +98,7 @@ extension SNSLoginManager: ASAuthorizationControllerDelegate, ASWebAuthenticatio
         
         guard
             let identityToken = appleIDCredential.identityToken,
-            let identityTokenString = String(data: identityToken, encoding: .utf8),
-            let authorizationCode = appleIDCredential.authorizationCode,
-            let authorizationCodeString = String(data: authorizationCode, encoding: .utf8)
+            let identityTokenString = String(data: identityToken, encoding: .utf8)
         else {
             self.appleLoginCompletion?(nil)
             self.appleLoginCompletion = nil
@@ -99,9 +106,8 @@ extension SNSLoginManager: ASAuthorizationControllerDelegate, ASWebAuthenticatio
         }
         
         self.appleLoginCompletion?(
-            AppleLoginInfo(
-                identityToken: identityTokenString,
-                authorizationCode: authorizationCodeString
+            SocialLoginCredentialEntity(
+                idToken: identityTokenString
             )
         )
         self.appleLoginCompletion = nil
@@ -149,10 +155,10 @@ extension SNSLoginManager {
     /// 공통된 카카오 로그인 로직을 async/await 방식으로 처리
     /// - Parameters:
     ///   - loginMethod: 로그인 방식 (카카오톡 또는 웹 로그인을 선택적으로 처리)
-    /// - Returns: 성공 시 `KakaoLoginInfo`를 반환하고, 실패(에러, 토큰x) 시 nil을 반환합니다.
+    /// - Returns: 성공 시 소셜 로그인 credential entity를 반환하고, 실패(에러, 토큰x) 시 nil을 반환합니다.
     private func loginWithKakao(
         loginMethod: @escaping () async -> (OAuthToken?, Error?)
-    ) async -> KakaoLoginInfo? {
+    ) async -> SocialLoginCredentialEntity? {
         let (oauthToken, error): (OAuthToken?, Error?) = await loginMethod()
         
         if let error = error {
@@ -160,16 +166,12 @@ extension SNSLoginManager {
             return nil // 에러 발생 시 nil 반환
         }
         
-        guard
-            let kakaoAccessToken = oauthToken?.accessToken,
-            let kakaoRefreshToken = oauthToken?.refreshToken
-        else {
+        guard let kakaoAccessToken = oauthToken?.accessToken else {
             return nil // 토큰이 없을 시 nil 반환
         }
         
-        return KakaoLoginInfo(
-            accessToken: kakaoAccessToken,
-            socialRefreshToken: kakaoRefreshToken
+        return SocialLoginCredentialEntity(
+            accessToken: kakaoAccessToken
         )
     }
 }

@@ -13,6 +13,19 @@ public enum SocialType: String, Sendable {
     case apple = "APPLE"
 }
 
+public struct SocialLoginCredentialEntity: Equatable, Sendable {
+    public let accessToken: String?
+    public let idToken: String?
+
+    public init(
+        accessToken: String? = nil,
+        idToken: String? = nil
+    ) {
+        self.accessToken = accessToken
+        self.idToken = idToken
+    }
+}
+
 /// 소셜 로그인 요청 DTO
 public struct PostSocialEntity: Equatable, Sendable {
     /// 소셜 로그인 타입 (KAKAO, APPLE)
@@ -50,7 +63,7 @@ public struct PostSocialLoginResEntity: Equatable {
     /// 가입 여부 (`true`: 이미 가입됨, `false`: 미가입)
     public let isSignUp: Bool
     /// 멤버타입
-    public let memberType: MemberTypeResDTO
+    public let memberType: SessionMemberType
 
     public init(
         sessionId: String?,
@@ -58,7 +71,7 @@ public struct PostSocialLoginResEntity: Equatable {
         socialEmail: String?,
         socialType: String?,
         isSignUp: Bool,
-        memberType: MemberTypeResDTO
+        memberType: SessionMemberType
     ) {
         self.sessionId = sessionId
         self.socialId = socialId
