@@ -35,12 +35,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     // MARK: - APNs 등록 성공
     func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
         let tokenString = deviceToken.map { String(format: "%02.2hhx", $0) }.joined()
-        do {
-            try keyChainManager.save(deviceToken, for: .apns)
-        } catch {
-            print("KeyChain 저장 중 오류 발생 \(error.localizedDescription)")
-        }
-        
+
         print("✅ APNs Device Token: \(tokenString)")
         Messaging.messaging().apnsToken = deviceToken
     }
