@@ -96,11 +96,7 @@ extension AppDelegate: MessagingDelegate {
             return
         }
 
-        do {
-            try keyChainManager.save(fcmToken, for: .apns)
-        } catch {
-            print("❌ FCM 토큰 저장 중 오류 발생: \(error.localizedDescription)")
-        }
+        PushTokenStorageClient.live.save(fcmToken)
 
         print("✅ FCM 등록 토큰: \(fcmToken)")
     }

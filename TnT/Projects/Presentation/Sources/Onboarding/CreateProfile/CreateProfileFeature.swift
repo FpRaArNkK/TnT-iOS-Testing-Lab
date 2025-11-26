@@ -104,7 +104,7 @@ public struct CreateProfileFeature {
     @Dependency(\.userUseCase) private var userUseCase: UserUseCase
     @Dependency(\.userUseRepoCase) private var userUseRepoCase: UserRepository
     @Dependency(\.socialLogInUseCase) private var socialLoginUseCase: SocialLoginUseCase
-    @Dependency(\.keyChainManager) var keyChainManager
+    @Dependency(\.pushTokenStorageClient) var pushTokenStorageClient: PushTokenStorageClient
     @Dependency(\.sessionStorageClient) var sessionStorageClient: SessionStorageClient
     
     public enum Action: Sendable, ViewAction {
@@ -217,7 +217,7 @@ public struct CreateProfileFeature {
                         if let fcmToken = try? await socialLoginUseCase.getFCMToken() {
                             await send(.api(.postSignUp(fcmToken: fcmToken)))
                         } else {
-                            let fcmToken: String? = try? keyChainManager.read(for: .apns)
+                            let fcmToken: String? = try? pushTokenStorageClient.read()
                             await send(.api(.postSignUp(fcmToken: fcmToken ?? "")))
                         }
                     }

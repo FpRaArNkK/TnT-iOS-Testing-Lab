@@ -39,7 +39,7 @@ public struct LoginFeature {
     @Dependency(\.userUseCase) private var userUseCase: UserUseCase
     @Dependency(\.userUseRepoCase) private var userUseCaseRepo: UserRepository
     @Dependency(\.socialLogInUseCase) private var socialLoginUseCase: SocialLoginUseCase
-    @Dependency(\.keyChainManager) var keyChainManager: KeyChainManager
+    @Dependency(\.pushTokenStorageClient) var pushTokenStorageClient: PushTokenStorageClient
     @Dependency(\.sessionStorageClient) var sessionStorageClient: SessionStorageClient
     
     public enum Action: ViewAction {
@@ -87,7 +87,7 @@ public struct LoginFeature {
                 case .tappedAppleLogin:
                     return .run { @Sendable send in
                         guard let result = await socialLoginUseCase.appleLogin() else { return }
-                        let fcmToken: String? = try keyChainManager.read(for: .apns)
+                        let fcmToken: String? = try pushTokenStorageClient.read()
                         
                         /// 서버 <-> 소셜 로그인을 위한 객체 생성
                         let entity: PostSocialEntity = PostSocialEntity(
@@ -103,7 +103,7 @@ public struct LoginFeature {
                 case .tappedKakaoLogin:
                     return .run { @Sendable send in
                         guard let result = await socialLoginUseCase.kakaoLogin() else { return }
-                        let fcmToken: String? = try keyChainManager.read(for: .apns)
+                        let fcmToken: String? = try pushTokenStorageClient.read()
                         
                         /// 서버 <-> 소셜 로그인을 위한 객체 생성
                         let entity: PostSocialEntity = PostSocialEntity(
@@ -126,7 +126,7 @@ public struct LoginFeature {
                             mutatedEntity.fcmToken = fcmToken
                             await send(.api(.postSocialLogin(entity: mutatedEntity)))
                         } else {
-                            let fcmToken: String? = try? keyChainManager.read(for: .apns)
+                            let fcmToken: String? = try? pushTokenStorageClient.read()
                             mutatedEntity.fcmToken = fcmToken ?? ""
                             await send(.api(.postSocialLogin(entity: mutatedEntity)))
                         }
