@@ -97,6 +97,24 @@ final class UserRepositoryImplTests: XCTestCase {
         XCTAssertEqual(networkService.requestedPaths, ["/check-session"])
     }
 
+    func test_getSessionCheck_fallsBackToUnknown_whenServerReturnsUnexpectedMemberType() async throws {
+        let networkService: FakeNetworkService = FakeNetworkService(
+            sessionCheckResultData: Data("""
+            {
+              "isConnected": false,
+              "memberType": "SOMETHING_ELSE"
+            }
+            """.utf8)
+        )
+        let sut: UserRepositoryImpl = UserRepositoryImpl(networkService: networkService)
+
+        let result: SessionCheckEntity = try await sut.getSessionCheck()
+
+        XCTAssertEqual(result.isConnected, false)
+        XCTAssertEqual(result.memberType, .unknown)
+        XCTAssertEqual(networkService.requestedPaths, ["/check-session"])
+    }
+
     func test_getMyPageInfo_returnsAggregateEntity() async throws {
         let networkService: FakeNetworkService = FakeNetworkService(
             myPageInfoResultData: Data("""
