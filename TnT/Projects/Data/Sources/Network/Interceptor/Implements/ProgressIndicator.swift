@@ -12,13 +12,18 @@ import Domain
 
 struct ProgressIndicatorInterceptor: Interceptor {
     let priority: InterceptorPriority = .normal
+    let feedbackClient: NetworkFeedbackClient
+
+    init(feedbackClient: NetworkFeedbackClient = .live) {
+        self.feedbackClient = feedbackClient
+    }
     
     func adapt(request: URLRequest) async throws -> URLRequest {
-        NotificationCenter.default.postProgress(visible: true)
+        feedbackClient.send(.showProgress)
         return request
     }
 
     func validate(response: URLResponse, data: Data) async throws {
-        NotificationCenter.default.postProgress(visible: false)
+        feedbackClient.send(.hideProgress)
     }
 }

@@ -11,6 +11,7 @@ import Foundation
 import Domain
 
 enum NetworkFeedbackEvent: Equatable {
+    case showProgress
     case hideProgress
     case showSessionExpired
     case showToast(message: String)
@@ -22,6 +23,8 @@ struct NetworkFeedbackClient {
     static let live: NetworkFeedbackClient = .init(
         send: { event in
             switch event {
+            case .showProgress:
+                NotificationCenter.default.postProgress(visible: true)
             case .hideProgress:
                 NotificationCenter.default.postProgress(visible: false)
             case .showSessionExpired:
