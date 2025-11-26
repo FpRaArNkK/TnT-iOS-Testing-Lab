@@ -33,7 +33,7 @@ struct SessionTokenClient {
 
     static let live: SessionTokenClient = .init(
         readSessionId: {
-            try keyChainManager.read(for: .sessionId)
+            try SessionIdStorageClient.live.read()
         }
     )
 }

@@ -29,14 +29,13 @@ public struct SessionStorageClient: Sendable {
 private enum SessionStorageClientKey: DependencyKey {
     static let liveValue: SessionStorageClient = .init(
         readSessionId: {
-            try keyChainManager.read(for: .sessionId)
+            try SessionIdStorageClient.live.read()
         },
         saveSessionId: { sessionId in
-            guard let sessionId else { return }
-            try? keyChainManager.save(sessionId, for: .sessionId)
+            SessionIdStorageClient.live.save(sessionId)
         },
         deleteSessionId: {
-            try keyChainManager.delete(.sessionId)
+            try SessionIdStorageClient.live.delete()
         }
     )
 }
