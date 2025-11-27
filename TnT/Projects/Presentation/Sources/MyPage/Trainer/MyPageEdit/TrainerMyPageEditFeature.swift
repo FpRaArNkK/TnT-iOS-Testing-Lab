@@ -71,7 +71,6 @@ public struct TrainerMyPageEditFeature {
     }
     
     @Dependency(\.userUseCase) private var userUseCase: UserUseCase
-    @Dependency(\.userUseRepoCase) private var userUseRepoCase: UserRepository
     @Dependency(\.dismiss) private var dismiss
     
     public enum Action: Sendable, ViewAction {

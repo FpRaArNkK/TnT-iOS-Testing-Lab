@@ -15,10 +15,6 @@ private enum UserUseCaseKey: DependencyKey {
     static let liveValue: UserUseCase = DefaultUserUseCase(userRepostiory: UserRepositoryImpl())
 }
 
-private enum UserUseCaseRepoKey: DependencyKey {
-    static let liveValue: UserRepository = DefaultUserUseCase(userRepostiory: UserRepositoryImpl())
-}
-
 private enum TraineeUseCaseKey: DependencyKey {
     static let liveValue: TraineeUseCase = DefaultTraineeUseCase(
         trainerRepository: TrainerRepositoryImpl(),
@@ -46,11 +42,6 @@ public extension DependencyValues {
     var userUseCase: UserUseCase {
         get { self[UserUseCaseKey.self] }
         set { self[UserUseCaseKey.self] = newValue }
-    }
-    
-    var userUseRepoCase: UserRepository {
-        get { self[UserUseCaseRepoKey.self] }
-        set { self[UserUseCaseRepoKey.self] = newValue }
     }
     
     var traineeUseCase: TraineeUseCase {

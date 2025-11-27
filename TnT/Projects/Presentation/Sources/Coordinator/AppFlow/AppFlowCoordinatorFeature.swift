@@ -107,7 +107,7 @@ public struct AppFlowCoordinatorFeature {
         }
     }
     
-    @Dependency(\.userUseRepoCase) private var userUseCaseRepo: UserRepository
+    @Dependency(\.userUseCase) private var userUseCase: UserUseCase
     @Dependency(\.sessionStorageClient) private var sessionStorageClient
     
     public init() {}
@@ -165,7 +165,7 @@ public struct AppFlowCoordinatorFeature {
                 switch action {
                 case .checkSession:
                     return .run { send in
-                        let result: SessionCheckEntity? = try? await userUseCaseRepo.getSessionCheck()
+                        let result: SessionCheckEntity? = try? await userUseCase.getSessionCheck()
                         let decision: SessionBootstrapDecision = SessionBootstrapPolicy.resolve(
                             sessionCheck: result
                         )

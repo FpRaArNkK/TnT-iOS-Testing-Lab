@@ -35,6 +35,15 @@ public protocol UserUseCase {
         height: String,
         weight: String
     ) -> BasicInfoValidationResult
+
+    // MARK: API Call
+    func getSessionCheck() async throws -> SessionCheckEntity
+    func postSocialLogin(_ entity: PostSocialEntity) async throws -> PostSocialLoginResEntity
+    func postSignUp(_ entity: PostSignUpEntity) async throws -> PostSignUpResEntity
+    func postLogout() async throws
+    func postWithdrawal() async throws
+    func getMyPageInfo() async throws -> UserMyPageEntity
+    func putMyInfo(_ entity: EditUserInfoEntity) async throws
 }
 
 // MARK: - Default 구현체

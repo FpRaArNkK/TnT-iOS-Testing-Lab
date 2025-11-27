@@ -76,7 +76,6 @@ public struct TraineeMyPageFeature {
     }
     
     @Dependency(\.userUseCase) private var userUseCase: UserUseCase
-    @Dependency(\.userUseRepoCase) private var userUseRepoCase: UserRepository
     @Dependency(\.sessionStorageClient) private var sessionStorageClient
     
     public enum Action: Sendable, ViewAction {
@@ -222,21 +221,21 @@ public struct TraineeMyPageFeature {
                 switch action {
                 case .logout:
                     return .run { send in
-                        let _ = try await userUseRepoCase.postLogout()
+                        try await userUseCase.postLogout()
                         try sessionStorageClient.deleteSessionId()
                         await send(.setPopUpStatus(.logoutCompleted))
                     }
                     
                 case .withdraw:
                     return .run { send in
-                        let _ = try await userUseRepoCase.postWithdrawal()
+                        try await userUseCase.postWithdrawal()
                         try sessionStorageClient.deleteSessionId()
                         await send(.setPopUpStatus(.withdrawCompleted))
                     }
                     
                 case .myPageInfo:
                     return .run { send in
-                        let result: UserMyPageEntity = try await userUseRepoCase.getMyPageInfo()
+                        let result: UserMyPageEntity = try await userUseCase.getMyPageInfo()
                         let info: TraineeMyPageEntity = result.toTraineeEntity()
                         await send(.setMyPageInfo(info))
                     }

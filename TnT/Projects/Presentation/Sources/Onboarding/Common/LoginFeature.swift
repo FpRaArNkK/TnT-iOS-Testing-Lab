@@ -37,7 +37,6 @@ public struct LoginFeature {
     }
     
     @Dependency(\.userUseCase) private var userUseCase: UserUseCase
-    @Dependency(\.userUseRepoCase) private var userUseCaseRepo: UserRepository
     @Dependency(\.socialLogInUseCase) private var socialLoginUseCase: SocialLoginUseCase
     @Dependency(\.pushTokenStorageClient) var pushTokenStorageClient: PushTokenStorageClient
     @Dependency(\.sessionStorageClient) var sessionStorageClient: SessionStorageClient
@@ -134,7 +133,7 @@ public struct LoginFeature {
                     
                 case .postSocialLogin(let entity):
                     return .run { send in
-                        let result: PostSocialLoginResEntity = try await userUseCaseRepo.postSocialLogin(entity)
+                        let result: PostSocialLoginResEntity = try await userUseCase.postSocialLogin(entity)
                         sessionStorageClient.saveSessionId(result.sessionId)
                         
                         switch result.memberType {

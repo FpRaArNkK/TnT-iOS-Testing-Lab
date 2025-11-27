@@ -61,7 +61,6 @@ public struct TraineePrecautionInputFeature {
     }
     
     @Dependency(\.userUseCase) private var userUseCase: UserUseCase
-    @Dependency(\.userUseRepoCase) private var userUseRepoCase: UserRepository
     @Dependency(\.socialLogInUseCase) private var socialLoginUseCase: SocialLoginUseCase
     @Dependency(\.pushTokenStorageClient) var pushTokenStorageClient: PushTokenStorageClient
     @Dependency(\.sessionStorageClient) var sessionStorageClient: SessionStorageClient
@@ -132,7 +131,7 @@ public struct TraineePrecautionInputFeature {
                 case .postSignUp(let fcmToken):
                     state.$signUpEntity.withLock { $0.fcmToken = fcmToken }
                     return .run { send in
-                        let result: PostSignUpResEntity = try await userUseRepoCase.postSignUp(state.signUpEntity)
+                        let result: PostSignUpResEntity = try await userUseCase.postSignUp(state.signUpEntity)
                         sessionStorageClient.saveSessionId(result.sessionId)
                         await send(.setNavigating(result))
                     }
