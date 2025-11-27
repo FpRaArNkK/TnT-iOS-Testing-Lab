@@ -17,7 +17,7 @@ public struct  TrainerManagementFeature {
         var traineeList: [ActiveTraineeInfoResEntity]?
     }
     
-    @Dependency(\.trainerRepoUseCase) private var trainerRepoUseCase: TrainerRepository
+    @Dependency(\.trainerUseCase) private var trainerUseCase: TrainerUseCase
     
     public enum Action: Sendable, ViewAction {
         /// 뷰에서 발생한 에러를 처리합니다.
@@ -50,7 +50,7 @@ public struct  TrainerManagementFeature {
                 
             case .view(.getTraineeList):
                 return .run { send in
-                    let result: GetActiveTraineesListResEntity = try await trainerRepoUseCase.getActiveTraineesList()
+                    let result: GetActiveTraineesListResEntity = try await trainerUseCase.getActiveTraineesList()
                     await send(.view(.setTraineeList(result.trainees)))
                 }
                 

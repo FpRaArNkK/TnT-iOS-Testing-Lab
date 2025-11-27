@@ -74,7 +74,7 @@ public struct TrainerHomeFeature {
         }
     }
     
-    @Dependency(\.trainerRepoUseCase) private var trainerRepoUseCase: TrainerRepository
+    @Dependency(\.trainerUseCase) private var trainerUseCase: TrainerUseCase
     
     public enum Action: Sendable, ViewAction {
         /// 뷰에서 발생한 액션을 처리합니다.
@@ -141,7 +141,7 @@ public struct TrainerHomeFeature {
                 case .tapSessionCompleted(let id):
                     guard let id = Int(id) else { return .none }
                     return .run { send in
-                        try await trainerRepoUseCase.putCompleteLesson(lessonId: id)
+                        try await trainerUseCase.putCompleteLesson(lessonId: id)
                         await send(.view(.completeToastMessage))
                         await send(.view(.calendarDateTap))
                     }
@@ -152,7 +152,7 @@ public struct TrainerHomeFeature {
                     
                 case .tapAddSessionButton:
                     return .run { [state] send in
-                        let result: GetActiveTraineesListResEntity = try await trainerRepoUseCase.getActiveTraineesList()
+                        let result: GetActiveTraineesListResEntity = try await trainerUseCase.getActiveTraineesList()
                         
                         if result.trainees.isEmpty {
                             return await send(.view(.popUpOfCheckTrainee))
@@ -235,7 +235,7 @@ public struct TrainerHomeFeature {
                     
                     return .run { send in
                         do {
-                            let result: [DailyLessonCountEntity] = try await trainerRepoUseCase.getMonthlyLessonList(
+                            let result: [DailyLessonCountEntity] = try await trainerUseCase.getMonthlyLessonList(
                                 year: year,
                                 month: month
                             )
@@ -257,7 +257,7 @@ public struct TrainerHomeFeature {
                     let formattedDate: String = TDateFormatUtility.formatter(for: .yyyyMMdd).string(from: state.selectedDate)
                     let events = state.events
                     return .run { send in
-                        let sessionList: GetDateSessionListEntity = try await trainerRepoUseCase.getDateSessionList(date: formattedDate)
+                        let sessionList: GetDateSessionListEntity = try await trainerUseCase.getDateSessionList(date: formattedDate)
                         await send(.view(.settingSessionList(sessions: sessionList)))
                         await send(.view(.updateEvents(events)))
                     }

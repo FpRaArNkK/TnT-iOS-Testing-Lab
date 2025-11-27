@@ -21,7 +21,7 @@ public struct CheckTrainerInvitationCodeFeature {
         public init() { }
     }
 
-    @Dependency(\.trainerRepoUseCase) var trainerRepoUseCase
+    @Dependency(\.trainerUseCase) var trainerUseCase: TrainerUseCase
     
     public enum Action: Sendable, ViewAction {
         /// 초대 코드 설정
@@ -49,7 +49,7 @@ public struct CheckTrainerInvitationCodeFeature {
                 
             case .reissueInvitationCode:
                 return .run { send in
-                    let result: String = try await trainerRepoUseCase.getReissuanceInvitationCode()
+                    let result: String = try await trainerUseCase.getReissuanceInvitationCode()
                     await send(.setInvitationCode(result))
                 }
                 
@@ -65,7 +65,7 @@ public struct CheckTrainerInvitationCodeFeature {
                     
                 case .onAppear:
                     return .run { send in
-                        let result: String = try await trainerRepoUseCase.getTheFirstInvitationCode()
+                        let result: String = try await trainerUseCase.getTheFirstInvitationCode()
                         await send(.setInvitationCode(result))
                     }
                 }

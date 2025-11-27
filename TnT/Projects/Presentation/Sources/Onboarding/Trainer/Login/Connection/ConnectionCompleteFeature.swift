@@ -35,7 +35,7 @@ public struct ConnectionCompleteFeature {
         }
     }
     
-    @Dependency(\.trainerRepoUseCase) private var trainerRepoUseCase
+    @Dependency(\.trainerUseCase) private var trainerUseCase: TrainerUseCase
     
     public enum Action: Sendable, ViewAction {
         case view(View)
@@ -77,7 +77,7 @@ public struct ConnectionCompleteFeature {
                 case .getConnectedTraineeInfo:
                     guard let trainerId = state.trainerId, let traineeId = state.traineeId else { return .none }
                     return .run { send in
-                        let result: ConnectedTraineeInfoEntity = try await trainerRepoUseCase.getConnectedTraineeInfo(
+                        let result: ConnectedTraineeInfoEntity = try await trainerUseCase.getConnectedTraineeInfo(
                             trainerId: trainerId,
                             traineeId: traineeId
                         )

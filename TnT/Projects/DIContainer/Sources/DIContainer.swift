@@ -33,8 +33,8 @@ private enum SocialUseCaseKey: DependencyKey {
     static let liveValue: SocialLoginUseCase = SocialLoginUseCase(socialLoginRepository: SNSLoginManager())
 }
 
-private enum TrainerUseCaseRepoKey: DependencyKey {
-    static let liveValue: TrainerRepository = DefaultTrainerUseCase(trainerRepository: TrainerRepositoryImpl())
+private enum TrainerUseCaseKey: DependencyKey {
+    static let liveValue: TrainerUseCase = DefaultTrainerUseCase(trainerRepository: TrainerRepositoryImpl())
 }
 
 // MARK: - DependencyValues
@@ -58,9 +58,10 @@ public extension DependencyValues {
         get { self[SocialUseCaseKey.self] }
         set { self[SocialUseCaseKey.self] = newValue }
     }
-    
-    var trainerRepoUseCase: TrainerRepository {
-        get { self[TrainerUseCaseRepoKey.self] }
-        set { self[TrainerUseCaseRepoKey.self] = newValue }
+
+    var trainerUseCase: TrainerUseCase {
+        get { self[TrainerUseCaseKey.self] }
+        set { self[TrainerUseCaseKey.self] = newValue }
     }
+    
 }

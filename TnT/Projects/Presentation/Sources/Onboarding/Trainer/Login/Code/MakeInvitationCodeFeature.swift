@@ -22,7 +22,7 @@ public struct MakeInvitationCodeFeature {
         public init() { }
     }
     
-    @Dependency(\.trainerRepoUseCase) var trainerRepoUseCase
+    @Dependency(\.trainerUseCase) var trainerUseCase: TrainerUseCase
     
     public enum Action: ViewAction {
         /// 화면 내 발생 액션 처리
@@ -88,13 +88,13 @@ public struct MakeInvitationCodeFeature {
                 switch action {
                 case .getInvitationCode:
                     return .run { send in
-                        let result: String = try await trainerRepoUseCase.getTheFirstInvitationCode()
+                        let result: String = try await trainerUseCase.getTheFirstInvitationCode()
                         await send(.setInvitationCode(result))
                     }
                     
                 case .reissueInvitationCode:
                     return .run { send in
-                        let result: String = try await trainerRepoUseCase.getReissuanceInvitationCode()
+                        let result: String = try await trainerUseCase.getReissuanceInvitationCode()
                         await send(.setInvitationCode(result))
                     }
                 }

@@ -8,8 +8,20 @@
 
 import Foundation
 
+public protocol TrainerUseCase {
+    func getVerifyInvitationCode(code: String) async throws -> InvitationCodeVerificationEntity
+    func getTheFirstInvitationCode() async throws -> String
+    func getReissuanceInvitationCode() async throws -> String
+    func getDateSessionList(date: String) async throws -> GetDateSessionListEntity
+    func getConnectedTraineeInfo(trainerId: Int64, traineeId: Int64) async throws -> ConnectedTraineeInfoEntity
+    func getMonthlyLessonList(year: Int, month: Int) async throws -> [DailyLessonCountEntity]
+    func getActiveTraineesList() async throws -> GetActiveTraineesListResEntity
+    func postLesson(_ entity: PostLessonEntity) async throws
+    func putCompleteLesson(lessonId: Int) async throws
+}
+
 // MARK: - TrainerUseCase Default 구현체
-public struct DefaultTrainerUseCase: TrainerRepository {
+public struct DefaultTrainerUseCase: TrainerUseCase, TrainerRepository {
     
     private let trainerRepository: TrainerRepository
     

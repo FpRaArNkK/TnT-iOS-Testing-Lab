@@ -98,7 +98,7 @@ public struct TrainerAddPTSessionFeature {
         }
     }
     
-    @Dependency(\.trainerRepoUseCase) private var trainerRepoUseCase
+    @Dependency(\.trainerUseCase) private var trainerUseCase: TrainerUseCase
     @Dependency(\.dismiss) private var dismiss
     
     public enum Action: Sendable, ViewAction {
@@ -263,7 +263,7 @@ public struct TrainerAddPTSessionFeature {
                 switch action {
                 case .getTraineeList:
                     return .run { send in
-                        let result: GetActiveTraineesListResEntity = try await trainerRepoUseCase.getActiveTraineesList()
+                        let result: GetActiveTraineesListResEntity = try await trainerUseCase.getActiveTraineesList()
                         let trainees: [TraineeListItemEntity] = result.trainees.map {
                             TraineeListItemEntity(id: $0.id, name: $0.name)
                         }
@@ -279,7 +279,7 @@ public struct TrainerAddPTSessionFeature {
                     ) else { return .none }
                     
                     return .run { send in
-                        let _ = try await trainerRepoUseCase.postLesson(request)
+                        try await trainerUseCase.postLesson(request)
                         await send(.setPopUp(.sessionAdded))
                     }
                 }
