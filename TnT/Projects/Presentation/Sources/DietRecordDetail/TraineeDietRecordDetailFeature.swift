@@ -43,7 +43,7 @@ public struct TraineeDietRecordDetailFeature {
         }
     }
     
-    @Dependency(\.traineeRepoUseCase) private var traineeRepoUseCase
+    @Dependency(\.traineeUseCase) private var traineeUseCase: TraineeUseCase
     
     public enum Action: Sendable, ViewAction {
         /// 뷰에서 발생한 액션을 처리합니다.
@@ -97,7 +97,7 @@ public struct TraineeDietRecordDetailFeature {
                 case .getDietRecordDetail:
                     let id = state.dietId
                     return .run { send in
-                        let result: RecordListItemEntity = try await traineeRepoUseCase.getDietRecordDetail(dietId: id)
+                        let result: RecordListItemEntity = try await traineeUseCase.getDietRecordDetail(dietId: id)
                         await send(.setDietRecordDetail(result))
                     }
                 }

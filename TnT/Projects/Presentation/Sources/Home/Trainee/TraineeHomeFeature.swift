@@ -76,7 +76,7 @@ public struct TraineeHomeFeature {
         }
     }
     
-    @Dependency(\.traineeRepoUseCase) private var traineeRepoUseCase: TraineeRepository
+    @Dependency(\.traineeUseCase) private var traineeUseCase: TraineeUseCase
     
     public enum Action: Equatable, Sendable, ViewAction {
         /// 뷰에서 발생한 액션을 처리합니다.
@@ -217,7 +217,7 @@ public struct TraineeHomeFeature {
                     let endDate = endDate.toString(format: .yyyyMMdd)
                     
                     return .run { send in
-                        let result: [Date] = try await traineeRepoUseCase.getActiveDateList(startDate: startDate, endDate: endDate)
+                        let result: [Date] = try await traineeUseCase.getActiveDateList(startDate: startDate, endDate: endDate)
                         
                         let newEvents: [Date: Int] = result.reduce(into: [:]) { events, date in
                             events[date] = 1
@@ -229,7 +229,7 @@ public struct TraineeHomeFeature {
                 case .getActiveDateDetail(let date):
                     let date = date.toString(format: .yyyyMMdd)
                     return .run { send in
-                        let result: TraineeActiveDateDetailEntity = try await traineeRepoUseCase.getActiveDateDetail(date: date)
+                        let result: TraineeActiveDateDetailEntity = try await traineeUseCase.getActiveDateDetail(date: date)
                         
                         await send(.setContent(session: result.sessionInfo, records: result.records))
                     }

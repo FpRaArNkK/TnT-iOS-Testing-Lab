@@ -37,10 +37,14 @@ public protocol TraineeUseCase {
     func verifyTrainerInvitationCode(_ code: String) async throws -> InvitationCodeVerificationResult
     /// API Call - 트레이니 - 트레이너 연결 API 호출
     func connectTrainer(_ entity: PostConnectTrainerEntity) async throws -> ConnectionInfoEntity
+    func postTraineeDietRecord(_ entity: PostTraineeDietRecordEntity, imgData: Data?) async throws
+    func getActiveDateList(startDate: String, endDate: String) async throws -> [Date]
+    func getActiveDateDetail(date: String) async throws -> TraineeActiveDateDetailEntity
+    func getDietRecordDetail(dietId: Int) async throws -> RecordListItemEntity
 }
 
 // MARK: - Default 구현체
-public struct DefaultTraineeUseCase: TraineeUseCase {
+public struct DefaultTraineeUseCase: TraineeUseCase, TraineeRepository {
     private let trainerRepository: TrainerRepository
     private let traineeRepository: TraineeRepository
     
@@ -165,7 +169,7 @@ public struct DefaultTraineeUseCase: TraineeUseCase {
 }
 
 // MARK: Repository
-extension DefaultTraineeUseCase: TraineeRepository {
+extension DefaultTraineeUseCase {
     public func postConnectTrainer(_ entity: PostConnectTrainerEntity) async throws -> ConnectionInfoEntity {
         return try await traineeRepository.postConnectTrainer(entity)
     }

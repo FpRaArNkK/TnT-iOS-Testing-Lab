@@ -90,7 +90,7 @@ public struct TraineeAddDietRecordFeature {
         }
     }
     
-    @Dependency(\.traineeRepoUseCase) private var traineeRepoUseCase
+    @Dependency(\.traineeUseCase) private var traineeUseCase: TraineeUseCase
     @Dependency(\.dismiss) private var dismiss
     
     public enum Action: Sendable, ViewAction {
@@ -276,7 +276,7 @@ public struct TraineeAddDietRecordFeature {
                         dietInfo: state.dietInfo
                     ) else { return .none }
                     return .run { [state] send in
-                        try await traineeRepoUseCase.postTraineeDietRecord(
+                        try await traineeUseCase.postTraineeDietRecord(
                             request,
                             imgData: state.dietImageData
                         )
