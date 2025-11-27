@@ -73,6 +73,12 @@ public extension Project {
         includeTests: Bool = false,
         testDependencies: [TargetDependency] = []
     ) -> Project {
+        let defaultScheme = Scheme.scheme(
+            schemeName: name,
+            targetName: name,
+            configurationName: .debug
+        )
+
         let debugScheme = Scheme.scheme(
             schemeName: "\(name)Debug",
             targetName: name,
@@ -109,7 +115,7 @@ public extension Project {
             options: customOption,
             settings: Configuration.defaultSettings(),
             targets: targets,
-            schemes: [debugScheme, releaseScheme]
+            schemes: [defaultScheme, debugScheme, releaseScheme]
         )
     }
 }

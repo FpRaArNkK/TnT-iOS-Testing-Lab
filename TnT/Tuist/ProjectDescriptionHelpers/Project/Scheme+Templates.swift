@@ -33,9 +33,18 @@ extension Scheme {
         var testAction: TestAction?
         if !isAppTarget {
             testAction = .targets(
-                ["\(targetName)Tests"],
+                [
+                    .testableTarget(
+                        target: .target("\(targetName)Tests"),
+                        parallelization: .disabled
+                    )
+                ],
                 configuration: configurationName,
-                options: .options(coverage: true, codeCoverageTargets: ["\(targetName)"])
+                expandVariableFromTarget: .target(targetName),
+                options: .options(
+                    coverage: true,
+                    codeCoverageTargets: [.target(targetName)]
+                )
             )
         }
         
