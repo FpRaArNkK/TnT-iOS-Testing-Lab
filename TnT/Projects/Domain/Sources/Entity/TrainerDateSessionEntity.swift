@@ -8,7 +8,7 @@
 
 import Foundation
 
-public struct GetDateSessionListEntity: Equatable, Encodable {
+public struct GetDateSessionListEntity: Equatable, Encodable, Sendable {
     public let id: String = UUID().uuidString
     public let count: Int
     public let date: String
@@ -25,7 +25,7 @@ public struct GetDateSessionListEntity: Equatable, Encodable {
     }
 }
 
-public struct SessonEntity: Equatable, Encodable {
+public struct SessonEntity: Equatable, Encodable, Sendable {
     public let id: String = UUID().uuidString
     public let ptLessonId: String
     public let traineeId: String

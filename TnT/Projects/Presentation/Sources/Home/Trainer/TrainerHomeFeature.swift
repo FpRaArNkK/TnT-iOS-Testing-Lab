@@ -231,17 +231,16 @@ public struct TrainerHomeFeature {
                     }
                     
                 case .fetchMonthlyLessons(year: let year, month: let month):
-                    var events: [Date: Int] = state.events
-                    
+                    let currentEvents = state.events
                     return .run { send in
                         do {
                             let result: [DailyLessonCountEntity] = try await trainerUseCase.getMonthlyLessonList(
                                 year: year,
                                 month: month
                             )
-                            
-                            for lesson in result {
-                                events[lesson.date] = lesson.count
+
+                            let events = result.reduce(into: currentEvents) { partialResult, lesson in
+                                partialResult[lesson.date] = lesson.count
                             }
                             await send(.view(.updateEvents(events)))
                         } catch {
