@@ -151,8 +151,8 @@ public struct TraineeTrainingInfoInputFeature {
                                 .connectionComplete(
                                     trainerName: result.trainerName,
                                     traineeName: result.traineeName,
-                                    trainerImageUrl: result.trainerProfileImageUrl,
-                                    traineeImageUrl: result.traineeProfileImageUrl
+                                    trainerImageUrl: result.trainerProfileImageUrl?.absoluteString,
+                                    traineeImageUrl: result.traineeProfileImageUrl?.absoluteString
                                 )
                             )
                         )
@@ -220,6 +220,6 @@ private extension InputFieldState {
 
 extension TraineeTrainingInfoInputFeature {
     public enum RoutingScreen: Sendable {
-        case connectionComplete(trainerName: String, traineeName: String, trainerImageUrl: String, traineeImageUrl: String)
+        case connectionComplete(trainerName: String, traineeName: String, trainerImageUrl: String?, traineeImageUrl: String?)
     }
 }
