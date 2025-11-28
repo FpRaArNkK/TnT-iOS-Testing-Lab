@@ -9,6 +9,7 @@
 import Foundation
 import ComposableArchitecture
 
+import DIContainer
 import Domain
 import DesignSystem
 import UserNotifications

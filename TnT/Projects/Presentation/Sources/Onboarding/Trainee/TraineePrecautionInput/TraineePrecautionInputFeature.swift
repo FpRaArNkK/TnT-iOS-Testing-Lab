@@ -10,6 +10,8 @@ import ComposableArchitecture
 
 import Domain
 import DesignSystem
+import DIContainer
+import Data
 
 /// 트레이너에게 전달할 주의사항 입력을 관리하는 리듀서
 /// - 사용자가 자유롭게 텍스트 입력 가능

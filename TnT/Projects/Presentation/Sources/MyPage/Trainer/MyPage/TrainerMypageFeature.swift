@@ -9,6 +9,7 @@
 import SwiftUI
 import ComposableArchitecture
 
+import DIContainer
 import Domain
 import DesignSystem
 

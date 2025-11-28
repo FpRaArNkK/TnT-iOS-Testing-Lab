@@ -12,6 +12,8 @@ import ComposableArchitecture
 
 import Domain
 import DesignSystem
+import DIContainer
+import Data
 
 /// 역할 선택 화면의 상태 및 로직을 관리하는 리듀서입니다.
 @Reducer
