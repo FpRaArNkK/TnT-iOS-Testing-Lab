@@ -123,6 +123,7 @@ final class TraineeRepositoryImplTests: XCTestCase {
     func test_postTraineeDietRecord_usesMultipartRequestPayload() async throws {
         let networkService: FakeTraineeNetworkService = FakeTraineeNetworkService()
         let sut: TraineeRepositoryImpl = TraineeRepositoryImpl(networkService: networkService)
+        let imageData: Data = Data([0x01, 0x02, 0x03])
 
         try await sut.postTraineeDietRecord(
             .init(
@@ -130,13 +131,18 @@ final class TraineeRepositoryImplTests: XCTestCase {
                 dietType: "breakfast",
                 memo: "오트밀"
             ),
-            imgData: nil
+            imgData: imageData
         )
 
         XCTAssertEqual(networkService.requestedPaths, ["/diets"])
         XCTAssertEqual(networkService.lastJSONBody?["date"] as? String, "2025-01-17T08:30:00Z")
         XCTAssertEqual(networkService.lastJSONBody?["dietType"] as? String, "breakfast")
         XCTAssertEqual(networkService.lastJSONBody?["memo"] as? String, "오트밀")
+        XCTAssertEqual(networkService.lastMultipartFiles.count, 1)
+        XCTAssertEqual(networkService.lastMultipartFiles.first?.fieldName, "dietImage")
+        XCTAssertEqual(networkService.lastMultipartFiles.first?.fileName, "dietImage.png")
+        XCTAssertEqual(networkService.lastMultipartFiles.first?.mimeType, "image/png")
+        XCTAssertEqual(networkService.lastMultipartFiles.first?.data, imageData)
     }
 }
 
@@ -148,6 +154,7 @@ private final class FakeTraineeNetworkService: NetworkServing {
     private(set) var requestedPaths: [String] = []
     private(set) var lastParameters: [String: Any]?
     private(set) var lastJSONBody: [String: Any]?
+    private(set) var lastMultipartFiles: [MultipartFile] = []
 
     init(
         activeDateListResultData: Data = Data("""
@@ -192,6 +199,7 @@ private final class FakeTraineeNetworkService: NetworkServing {
     ) async throws -> T where T: Decodable {
         requestedPaths.append(target.path)
         lastJSONBody = nil
+        lastMultipartFiles = []
 
         switch target.task {
         case .requestParameters(let parameters, _):
@@ -200,8 +208,9 @@ private final class FakeTraineeNetworkService: NetworkServing {
             lastParameters = nil
             let data: Data = try JSONEncoder().encode(encodable)
             lastJSONBody = try JSONSerialization.jsonObject(with: data) as? [String: Any]
-        case .uploadMultipart(let jsons, _, _):
+        case .uploadMultipart(let jsons, let files, _):
             lastParameters = nil
+            lastMultipartFiles = files
             if let json = jsons.first?.json {
                 let data: Data = try JSONEncoder().encode(json)
                 lastJSONBody = try JSONSerialization.jsonObject(with: data) as? [String: Any]

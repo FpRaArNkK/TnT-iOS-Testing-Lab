@@ -166,6 +166,8 @@ final class TrainerRepositoryImplTests: XCTestCase {
         XCTAssertEqual(result.traineeProfile.ptGoal, "근력 향상")
         XCTAssertEqual(result.traineeProfile.cautionNote, "허리 주의")
         XCTAssertEqual(networkService.requestedPaths, ["/first-connected-trainee"])
+        XCTAssertEqual(networkService.lastParameters?["trainerId"] as? Int64, 1)
+        XCTAssertEqual(networkService.lastParameters?["traineeId"] as? Int64, 2)
     }
 
     func test_getMonthlyLessonList_returnsDailyLessonEntities() async throws {
@@ -189,6 +191,8 @@ final class TrainerRepositoryImplTests: XCTestCase {
         XCTAssertEqual(result.first?.count, 2)
         XCTAssertEqual(result.first?.date.toString(format: .yyyyMMdd), "2025-11-21")
         XCTAssertEqual(networkService.requestedPaths, ["/lessons/calendar"])
+        XCTAssertEqual(networkService.lastParameters?["year"] as? Int, 2025)
+        XCTAssertEqual(networkService.lastParameters?["month"] as? Int, 11)
     }
 
     func test_postLesson_usesLessonsPathAndEncodesEntityPayload() async throws {
@@ -220,6 +224,7 @@ private final class FakeTrainerNetworkService: NetworkServing {
     private let connectedTraineeInfoResultData: Data
     private(set) var requestedPaths: [String] = []
     private(set) var lastJSONBody: [String: Any]?
+    private(set) var lastParameters: [String: Any]?
 
     init(
         verifyInvitationCodeResultData: Data = Data("""
@@ -288,11 +293,14 @@ private final class FakeTrainerNetworkService: NetworkServing {
     ) async throws -> T where T: Decodable {
         requestedPaths.append(target.path)
         lastJSONBody = nil
+        lastParameters = nil
 
         switch target.task {
         case .requestJSONEncodable(let encodable):
             let data: Data = try JSONEncoder().encode(encodable)
             lastJSONBody = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        case .requestParameters(let parameters, _):
+            lastParameters = parameters
         default:
             break
         }
