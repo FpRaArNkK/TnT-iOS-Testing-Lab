@@ -9,7 +9,7 @@
 import Foundation
 
 /// 회원가입 요청 DTO
-public struct PostSignUpEntity: Equatable {
+public struct PostSignUpEntity: Equatable, Sendable {
     /// FCM 토큰
     public var fcmToken: String?
     /// 회원 타입 (trainer, trainee)

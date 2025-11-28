@@ -225,8 +225,9 @@ public struct CreateProfileFeature {
                     
                 case .postSignUp(let fcmToken):
                     state.$signUpEntity.withLock { $0.fcmToken = fcmToken }
+                    let signUpEntity = state.signUpEntity
                     return .run { send in
-                        let result: PostSignUpResEntity = try await userUseCase.postSignUp(state.signUpEntity)
+                        let result: PostSignUpResEntity = try await userUseCase.postSignUp(signUpEntity)
                         sessionStorageClient.saveSessionId(result.sessionId)
                         await send(.setNavigating(.trainerSignUpComplete(result)))
                     }
