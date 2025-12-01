@@ -244,7 +244,7 @@ public struct TrainerHomeFeature {
                             }
                             await send(.view(.updateEvents(events)))
                         } catch {
-                            print("리스트 Fetching Error: \(error)")
+                            return
                         }
                     }
                     
