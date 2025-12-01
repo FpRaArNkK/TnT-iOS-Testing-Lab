@@ -38,6 +38,7 @@ public protocol UserUseCase {
 
     // MARK: API Call
     func getSessionCheck() async throws -> SessionCheckEntity
+    func getSessionCheckOutcome() async -> SessionCheckOutcome
     func postSocialLogin(_ entity: PostSocialEntity) async throws -> PostSocialLoginResEntity
     func postSignUp(_ entity: PostSignUpEntity) async throws -> PostSignUpResEntity
     func postLogout() async throws
@@ -137,6 +138,10 @@ public struct DefaultUserUseCase: UserUseCase {
 extension DefaultUserUseCase: UserRepository {
     public func getSessionCheck() async throws -> SessionCheckEntity {
         return try await userRepostiory.getSessionCheck()
+    }
+
+    public func getSessionCheckOutcome() async -> SessionCheckOutcome {
+        return await userRepostiory.getSessionCheckOutcome()
     }
     
     public func postSocialLogin(_ entity: PostSocialEntity) async throws -> PostSocialLoginResEntity {

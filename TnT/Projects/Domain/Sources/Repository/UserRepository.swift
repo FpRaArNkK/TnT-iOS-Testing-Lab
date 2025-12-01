@@ -15,6 +15,9 @@ public protocol UserRepository {
     /// - Returns: 세션 유효 시, 멤버 타입 정보를 포함한 entity
     /// - Throws: 네트워크 오류 또는 서버에서 반환한 오류를 발생시킬 수 있음
     func getSessionCheck() async throws -> SessionCheckEntity
+
+    /// 앱 bootstrap에서 바로 사용할 수 있는 세션 확인 결과
+    func getSessionCheckOutcome() async -> SessionCheckOutcome
     
     /// 소셜 로그인 요청
     /// - Parameter entity: 소셜 로그인 요청에 필요한 데이터

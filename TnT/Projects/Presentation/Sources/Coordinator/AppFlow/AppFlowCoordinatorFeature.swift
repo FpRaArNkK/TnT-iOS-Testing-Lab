@@ -76,6 +76,8 @@ public struct AppFlowCoordinatorFeature {
             case binding(BindingAction<State>)
             /// 첫 진입 시
             case onAppear
+            /// 세션 만료 팝업 표시 여부 변경
+            case setSessionExpiredPopup(Bool)
             /// 세션 만료 팝업 확인 버튼 탭
             case tapSessionExpiredPopupConfirmButton
             /// Notification 액션 처리
@@ -130,6 +132,10 @@ public struct AppFlowCoordinatorFeature {
                         },
                         .send(.checkSessionInfo)
                     )
+
+                case .setSessionExpiredPopup(let isPresented):
+                    state.view_isPopUpPresented = isPresented
+                    return .none
                     
                 case .tapSessionExpiredPopupConfirmButton:
                     state.view_isPopUpPresented = false
@@ -165,10 +171,8 @@ public struct AppFlowCoordinatorFeature {
                 switch action {
                 case .checkSession:
                     return .run { send in
-                        let result: SessionCheckEntity? = try? await userUseCase.getSessionCheck()
-                        let decision: SessionBootstrapDecision = SessionBootstrapPolicy.resolve(
-                            sessionCheck: result
-                        )
+                        let outcome: SessionCheckOutcome = await userUseCase.getSessionCheckOutcome()
+                        let decision: SessionBootstrapDecision = SessionBootstrapPolicy.resolve(outcome: outcome)
                         await send(.applySessionBootstrap(decision))
                     }
                 }
@@ -184,6 +188,7 @@ public struct AppFlowCoordinatorFeature {
 
             case let .applySessionBootstrap(decision):
                 return .run { send in
+                    await send(.view(.setSessionExpiredPopup(decision.shouldPresentSessionExpiredPopup)))
                     if decision.shouldDeleteStoredSession {
                         try? sessionStorageClient.deleteSessionId()
                     }

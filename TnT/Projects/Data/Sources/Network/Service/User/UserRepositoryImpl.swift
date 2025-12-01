@@ -31,6 +31,22 @@ public struct UserRepositoryImpl: UserRepository {
         )
         return response.toEntity()
     }
+
+    public func getSessionCheckOutcome() async -> SessionCheckOutcome {
+        do {
+            let sessionCheck: SessionCheckEntity = try await getSessionCheck()
+            return .success(sessionCheck)
+        } catch let error as NetworkError {
+            switch error {
+            case .unauthorized:
+                return .invalidSession
+            default:
+                return .transportFailure
+            }
+        } catch {
+            return .transportFailure
+        }
+    }
     
     /// 소셜 로그인 요청을 수행
     public func postSocialLogin(_ entity: PostSocialEntity) async throws -> PostSocialLoginResEntity {
