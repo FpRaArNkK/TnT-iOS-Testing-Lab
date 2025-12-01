@@ -115,6 +115,30 @@ final class UserRepositoryImplTests: XCTestCase {
         XCTAssertEqual(networkService.requestedPaths, ["/check-session"])
     }
 
+    func test_getSessionCheckOutcome_returnsInvalidSession_whenSessionCheckThrowsUnauthorized() async {
+        let networkService: FakeNetworkService = FakeNetworkService(
+            sessionCheckError: NetworkError.unauthorized(message: "세션 만료")
+        )
+        let sut: UserRepositoryImpl = UserRepositoryImpl(networkService: networkService)
+
+        let result: SessionCheckOutcome = await sut.getSessionCheckOutcome()
+
+        XCTAssertEqual(result, .invalidSession)
+        XCTAssertEqual(networkService.requestedPaths, ["/check-session"])
+    }
+
+    func test_getSessionCheckOutcome_returnsTransportFailure_whenSessionCheckThrowsTimeout() async {
+        let networkService: FakeNetworkService = FakeNetworkService(
+            sessionCheckError: NetworkError.timeout
+        )
+        let sut: UserRepositoryImpl = UserRepositoryImpl(networkService: networkService)
+
+        let result: SessionCheckOutcome = await sut.getSessionCheckOutcome()
+
+        XCTAssertEqual(result, .transportFailure)
+        XCTAssertEqual(networkService.requestedPaths, ["/check-session"])
+    }
+
     func test_getMyPageInfo_returnsAggregateEntity() async throws {
         let networkService: FakeNetworkService = FakeNetworkService(
             myPageInfoResultData: Data("""
@@ -161,6 +185,7 @@ final class UserRepositoryImplTests: XCTestCase {
 
 private final class FakeNetworkService: NetworkServing {
     private let sessionCheckResultData: Data
+    private let sessionCheckError: Error?
     private let socialLoginResultData: Data
     private let signUpResultData: Data
     private let myPageInfoResultData: Data
@@ -173,6 +198,7 @@ private final class FakeNetworkService: NetworkServing {
           "memberType": ""
         }
         """.utf8),
+        sessionCheckError: Error? = nil,
         socialLoginResultData: Data = Data("""
         {
           "sessionId": null,
@@ -204,6 +230,7 @@ private final class FakeNetworkService: NetworkServing {
         """.utf8)
     ) {
         self.sessionCheckResultData = sessionCheckResultData
+        self.sessionCheckError = sessionCheckError
         self.socialLoginResultData = socialLoginResultData
         self.signUpResultData = signUpResultData
         self.myPageInfoResultData = myPageInfoResultData
@@ -223,6 +250,9 @@ private final class FakeNetworkService: NetworkServing {
         let decoder: JSONDecoder = JSONDecoder(setting: .defaultSetting)
 
         if decodingType == GetSessionCheckResDTO.self {
+            if let sessionCheckError {
+                throw sessionCheckError
+            }
             return try decoder.decode(decodingType, from: sessionCheckResultData)
         }
 

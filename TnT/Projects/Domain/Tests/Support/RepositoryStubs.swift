@@ -14,6 +14,10 @@ struct StubUserRepository: UserRepository {
         fatalError("Not used in validation tests")
     }
 
+    func getSessionCheckOutcome() async -> SessionCheckOutcome {
+        fatalError("Not used in validation tests")
+    }
+
     func postSocialLogin(_ entity: PostSocialEntity) async throws -> PostSocialLoginResEntity {
         fatalError("Not used in validation tests")
     }

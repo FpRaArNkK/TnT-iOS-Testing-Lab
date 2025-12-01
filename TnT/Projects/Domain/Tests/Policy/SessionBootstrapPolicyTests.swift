@@ -25,7 +25,8 @@ final class SessionBootstrapPolicyTests: XCTestCase {
                 SessionBootstrapDecision(
                     userType: nil,
                     isConnected: false,
-                    shouldDeleteStoredSession: false
+                    shouldDeleteStoredSession: false,
+                    shouldPresentSessionExpiredPopup: false
                 )
             )
         )
@@ -44,7 +45,8 @@ final class SessionBootstrapPolicyTests: XCTestCase {
             .init(
                 userType: .trainer,
                 isConnected: true,
-                shouldDeleteStoredSession: false
+                shouldDeleteStoredSession: false,
+                shouldPresentSessionExpiredPopup: false
             )
         )
     }
@@ -62,7 +64,8 @@ final class SessionBootstrapPolicyTests: XCTestCase {
             .init(
                 userType: .trainee,
                 isConnected: false,
-                shouldDeleteStoredSession: false
+                shouldDeleteStoredSession: false,
+                shouldPresentSessionExpiredPopup: false
             )
         )
     }
@@ -75,7 +78,8 @@ final class SessionBootstrapPolicyTests: XCTestCase {
             .init(
                 userType: nil,
                 isConnected: false,
-                shouldDeleteStoredSession: true
+                shouldDeleteStoredSession: true,
+                shouldPresentSessionExpiredPopup: false
             )
         )
     }
@@ -93,7 +97,8 @@ final class SessionBootstrapPolicyTests: XCTestCase {
             .init(
                 userType: nil,
                 isConnected: false,
-                shouldDeleteStoredSession: true
+                shouldDeleteStoredSession: true,
+                shouldPresentSessionExpiredPopup: false
             )
         )
     }
@@ -111,7 +116,36 @@ final class SessionBootstrapPolicyTests: XCTestCase {
             .init(
                 userType: nil,
                 isConnected: false,
-                shouldDeleteStoredSession: true
+                shouldDeleteStoredSession: true,
+                shouldPresentSessionExpiredPopup: false
+            )
+        )
+    }
+
+    func test_resolve_outcome_marksPopupAndDeletesSession_whenOutcomeIsInvalidSession() {
+        let decision: SessionBootstrapDecision = SessionBootstrapPolicy.resolve(outcome: .invalidSession)
+
+        XCTAssertEqual(
+            decision,
+            .init(
+                userType: nil,
+                isConnected: false,
+                shouldDeleteStoredSession: true,
+                shouldPresentSessionExpiredPopup: true
+            )
+        )
+    }
+
+    func test_resolve_outcome_preservesSession_whenOutcomeIsTransportFailure() {
+        let decision: SessionBootstrapDecision = SessionBootstrapPolicy.resolve(outcome: .transportFailure)
+
+        XCTAssertEqual(
+            decision,
+            .init(
+                userType: nil,
+                isConnected: false,
+                shouldDeleteStoredSession: false,
+                shouldPresentSessionExpiredPopup: false
             )
         )
     }
