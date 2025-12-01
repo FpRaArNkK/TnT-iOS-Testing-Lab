@@ -276,11 +276,15 @@ public struct TraineeAddDietRecordFeature {
                         dietInfo: state.dietInfo
                     ) else { return .none }
                     return .run { [state] send in
-                        try await traineeUseCase.postTraineeDietRecord(
-                            request,
-                            imgData: state.dietImageData
-                        )
-                        await send(.setPopUp(.dietAdded))
+                        do {
+                            try await traineeUseCase.postTraineeDietRecord(
+                                request,
+                                imgData: state.dietImageData
+                            )
+                            await send(.setPopUp(.dietAdded))
+                        } catch {
+                            return
+                        }
                     }
                 }
                 

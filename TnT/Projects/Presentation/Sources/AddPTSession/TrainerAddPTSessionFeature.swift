@@ -279,8 +279,12 @@ public struct TrainerAddPTSessionFeature {
                     ) else { return .none }
                     
                     return .run { send in
-                        try await trainerUseCase.postLesson(request)
-                        await send(.setPopUp(.sessionAdded))
+                        do {
+                            try await trainerUseCase.postLesson(request)
+                            await send(.setPopUp(.sessionAdded))
+                        } catch {
+                            return
+                        }
                     }
                 }
                 

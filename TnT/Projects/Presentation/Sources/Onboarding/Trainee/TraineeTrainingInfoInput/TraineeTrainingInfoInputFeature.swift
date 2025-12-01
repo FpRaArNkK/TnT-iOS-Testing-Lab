@@ -145,17 +145,21 @@ public struct TraineeTrainingInfoInputFeature {
                     }
 
                     return .run { send in
-                        let result: ConnectionInfoEntity = try await traineeUseCase.connectTrainer(request)
-                        await send(
-                            .setNavigating(
-                                .connectionComplete(
-                                    trainerName: result.trainerName,
-                                    traineeName: result.traineeName,
-                                    trainerImageUrl: result.trainerProfileImageUrl?.absoluteString,
-                                    traineeImageUrl: result.traineeProfileImageUrl?.absoluteString
+                        do {
+                            let result: ConnectionInfoEntity = try await traineeUseCase.connectTrainer(request)
+                            await send(
+                                .setNavigating(
+                                    .connectionComplete(
+                                        trainerName: result.trainerName,
+                                        traineeName: result.traineeName,
+                                        trainerImageUrl: result.trainerProfileImageUrl?.absoluteString,
+                                        traineeImageUrl: result.traineeProfileImageUrl?.absoluteString
+                                    )
                                 )
                             )
-                        )
+                        } catch {
+                            return
+                        }
                     }
                 }
 

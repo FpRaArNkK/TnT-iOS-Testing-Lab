@@ -116,6 +116,8 @@ public struct TraineeInvitationCodeInputFeature {
             case verifyInvitationCode(code: String)
             /// 초대 코드 인증 결과 반영
             case applyVerificationResult(InvitationCodeVerificationResult)
+            /// 초대 코드 인증 실패 반영
+            case applyVerificationFailure
         }
     }
     
@@ -168,17 +170,7 @@ public struct TraineeInvitationCodeInputFeature {
                         if let result = try? await traineeUseCase.verifyTrainerInvitationCode(code) {
                             await send(.api(.applyVerificationResult(result)))
                         } else {
-                            await send(
-                                .api(
-                                    .applyVerificationResult(
-                                        InvitationCodeVerificationResult(
-                                            invitationCodeState: .invalid,
-                                            trainerName: nil,
-                                            isNextButtonEnabled: false
-                                        )
-                                    )
-                                )
-                            )
+                            await send(.api(.applyVerificationFailure))
                         }
                     }
 
@@ -187,6 +179,13 @@ public struct TraineeInvitationCodeInputFeature {
                     state.view_invitationCodeStatus = result.invitationCodeState.toTextFieldStatus(validValue: .valid)
                     state.view_isNextButtonEnabled = result.isNextButtonEnabled
                     state.trainerName = result.trainerName
+                    return .none
+
+                case .applyVerificationFailure:
+                    state.view_textFieldFooterText = "인증 중 문제가 발생했어요. 다시 시도해주세요."
+                    state.view_invitationCodeStatus = .filled
+                    state.view_isNextButtonEnabled = false
+                    state.trainerName = nil
                     return .none
                 }
                 
