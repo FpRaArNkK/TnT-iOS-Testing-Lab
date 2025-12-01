@@ -8,5 +8,9 @@
 @preconcurrency import ProjectDescription
 @preconcurrency import ProjectDescriptionHelpers
 
-let project = Project.staticLibraryProejct(name: "Presentation", resource: false)
-
+let project = Project.staticLibraryProejct(
+    name: "Presentation",
+    resource: false,
+    includeTests: true,
+    testDependencies: DependencyInformation.dependencies(of: "Presentation")
+)
