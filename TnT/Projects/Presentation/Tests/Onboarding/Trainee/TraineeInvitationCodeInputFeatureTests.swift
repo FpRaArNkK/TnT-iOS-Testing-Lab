@@ -105,7 +105,7 @@ final class TraineeInvitationCodeInputFeatureTests: XCTestCase {
         }
     }
 
-    func test_tapVerifyButton_fallsBackToInvalidState_whenVerificationThrows() async {
+    func test_tapVerifyButton_keepsRetryableState_whenVerificationThrows() async {
         let store: TestStoreOf<TraineeInvitationCodeInputFeature> = TestStore(
             initialState: TraineeInvitationCodeInputFeature.State(
                 invitationCode: "ABCD1234",
@@ -128,19 +128,9 @@ final class TraineeInvitationCodeInputFeatureTests: XCTestCase {
             $0.view_isFieldFocused = false
         }
         await store.receive(TraineeInvitationCodeInputFeature.Action.api(.verifyInvitationCode(code: "ABCD1234")))
-        await store.receive(
-            TraineeInvitationCodeInputFeature.Action.api(
-                .applyVerificationResult(
-                    InvitationCodeVerificationResult(
-                        invitationCodeState: .invalid,
-                        trainerName: nil,
-                        isNextButtonEnabled: false
-                    )
-                )
-            )
-        ) {
-            $0.view_textFieldFooterText = "인증에 실패했습니다"
-            $0.view_invitationCodeStatus = TTextField.Status.invalid
+        await store.receive(TraineeInvitationCodeInputFeature.Action.api(.applyVerificationFailure)) {
+            $0.view_textFieldFooterText = "인증 중 문제가 발생했어요. 다시 시도해주세요."
+            $0.view_invitationCodeStatus = TTextField.Status.filled
             $0.view_isNextButtonEnabled = false
             $0.trainerName = nil
         }
@@ -231,6 +221,8 @@ struct StubTraineeUseCase: TraineeUseCase {
         )
     }
 
+    var postTraineeDietRecordHandler: @Sendable (PostTraineeDietRecordEntity, Data?) async throws -> Void = { _, _ in }
+
     func validateInvitationCode(_ code: String) -> Bool { true }
 
     func validateInvitationCodeInput(_ code: String) -> InvitationCodeValidationResult {
@@ -266,7 +258,9 @@ struct StubTraineeUseCase: TraineeUseCase {
         try await connectTrainerHandler(entity)
     }
 
-    func postTraineeDietRecord(_ entity: PostTraineeDietRecordEntity, imgData: Data?) async throws {}
+    func postTraineeDietRecord(_ entity: PostTraineeDietRecordEntity, imgData: Data?) async throws {
+        try await postTraineeDietRecordHandler(entity, imgData)
+    }
 
     func getActiveDateList(startDate: String, endDate: String) async throws -> [Date] { [] }
 
@@ -358,6 +352,8 @@ extension TraineeInvitationCodeInputFeature.Action.APIAction: @retroactive Equat
             return lhsCode == rhsCode
         case (.applyVerificationResult(let lhsResult), .applyVerificationResult(let rhsResult)):
             return lhsResult == rhsResult
+        case (.applyVerificationFailure, .applyVerificationFailure):
+            return true
         default:
             return false
         }

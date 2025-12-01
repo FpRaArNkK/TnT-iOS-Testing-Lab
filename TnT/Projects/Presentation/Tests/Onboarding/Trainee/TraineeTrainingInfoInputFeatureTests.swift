@@ -154,6 +154,33 @@ final class TraineeTrainingInfoInputFeatureTests: XCTestCase {
 
         await store.send(.api(.verifyInvitationCode(code: "ABCD1234")))
     }
+
+    func test_verifyInvitationCode_keepsStateAndSkipsNavigation_whenConnectTrainerThrows() async {
+        let store: TestStoreOf<TraineeTrainingInfoInputFeature> = TestStore(
+            initialState: TraineeTrainingInfoInputFeature.State(
+                trainerName: "민수 트레이너",
+                startDate: "2025/01/17",
+                currentCount: "4",
+                totalCount: "10",
+                invitationCode: "ABCD1234",
+                view_startDateStatus: .filled,
+                view_currentCountStatus: .filled,
+                view_totalCountStatus: .filled,
+                view_isNextButtonEnabled: true
+            )
+        ) {
+            TraineeTrainingInfoInputFeature()
+        } withDependencies: {
+            $0.traineeUseCase = StubTraineeUseCase(
+                connectTrainerHandler: { _ in
+                    throw NSError(domain: "TraineeTrainingInfoInputFeatureTests", code: 1)
+                }
+            )
+        }
+
+        await store.send(.api(.verifyInvitationCode(code: "ABCD1234")))
+        await store.finish()
+    }
 }
 
 extension TraineeTrainingInfoInputFeature.RoutingScreen: @retroactive Equatable {
