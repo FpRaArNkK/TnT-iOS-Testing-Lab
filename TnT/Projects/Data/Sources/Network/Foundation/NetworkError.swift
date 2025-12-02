@@ -33,6 +33,133 @@ enum NetworkError: Error {
     case unknown(statusCode: Int?, message: String?)
 }
 
+// MARK: - Read-Only Metadata
+extension NetworkError {
+    var kind: String {
+        switch self {
+        case .clientError:
+            return "client_error"
+        case .badRequest:
+            return "bad_request"
+        case .unauthorized:
+            return "unauthorized"
+        case .forbidden:
+            return "forbidden"
+        case .notFound:
+            return "not_found"
+        case .conflict:
+            return "conflict"
+        case .serverError:
+            return "server_error"
+        case .timeout:
+            return "timeout"
+        case .noInternet:
+            return "no_internet"
+        case .decodingError:
+            return "decoding_error"
+        case .unknown:
+            return "unknown"
+        }
+    }
+
+    var statusCode: Int? {
+        switch self {
+        case .clientError(let statusCode, _),
+             .serverError(let statusCode, _):
+            return statusCode
+        case .badRequest:
+            return 400
+        case .unauthorized:
+            return 401
+        case .forbidden:
+            return 403
+        case .notFound:
+            return 404
+        case .conflict:
+            return 409
+        case .unknown(let statusCode, _):
+            return statusCode
+        case .timeout, .noInternet, .decodingError:
+            return nil
+        }
+    }
+
+    var message: String? {
+        switch self {
+        case .clientError(_, let message),
+             .badRequest(let message),
+             .unauthorized(let message),
+             .forbidden(let message),
+             .notFound(let message),
+             .conflict(let message),
+             .serverError(_, let message),
+             .decodingError(let message),
+             .unknown(_, let message):
+            return message
+        case .timeout, .noInternet:
+            return nil
+        }
+    }
+}
+
+// MARK: - HTTP Status Mapping
+extension NetworkError {
+    static func from(statusCode: Int, message: String?) -> NetworkError {
+        switch statusCode {
+        case 400:
+            return .badRequest(message: message)
+        case 401:
+            return .unauthorized(message: message)
+        case 403:
+            return .forbidden(message: message)
+        case 404:
+            return .notFound(message: message)
+        case 409:
+            return .conflict(message: message)
+        case 400..<500:
+            return .clientError(statusCode: statusCode, message: message)
+        case 500..<600:
+            return .serverError(statusCode: statusCode, message: message)
+        default:
+            return .unknown(statusCode: statusCode, message: message)
+        }
+    }
+}
+
+// MARK: - URL Error Mapping
+extension NetworkError {
+    static func from(urlError: URLError) -> NetworkError {
+        switch urlError.code {
+        case .timedOut:
+            return .timeout
+        case .notConnectedToInternet, .networkConnectionLost:
+            return .noInternet
+        default:
+            return .unknown(statusCode: nil, message: urlError.localizedDescription)
+        }
+    }
+}
+
+// MARK: - URL Error Resolution
+extension URLError {
+    static func resolve(from error: Error) -> URLError? {
+        if let urlError = error as? URLError {
+            return urlError
+        }
+
+        let nsError: NSError = error as NSError
+        if nsError.domain == NSURLErrorDomain {
+            return URLError(URLError.Code(rawValue: nsError.code))
+        }
+
+        if let underlyingError = nsError.userInfo[NSUnderlyingErrorKey] as? Error {
+            return resolve(from: underlyingError)
+        }
+
+        return nil
+    }
+}
+
 // MARK: - Error Description
 extension NetworkError: LocalizedError {
     var errorDescription: String? {
