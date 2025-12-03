@@ -42,10 +42,15 @@ struct NetworkFeedbackClient {
 }
 
 enum NetworkErrorFeedbackPolicy {
-    static func events(for error: NetworkError) -> [NetworkFeedbackEvent] {
+    static func events(
+        for error: NetworkError,
+        unauthorizedPolicy: UnauthorizedFeedbackPolicy = .showGlobalSessionExpired
+    ) -> [NetworkFeedbackEvent] {
         var events: [NetworkFeedbackEvent] = [.hideProgress]
 
         switch error {
+        case .unauthorized where unauthorizedPolicy == .suppressGlobalSessionExpired:
+            break
         case .unauthorized:
             events.append(.showSessionExpired)
         case .notFound(let message), .conflict(let message):

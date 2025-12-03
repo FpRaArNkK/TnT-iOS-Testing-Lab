@@ -126,6 +126,15 @@ extension UserTargetType: TargetType {
             ]
         }
     }
+
+    var unauthorizedFeedbackPolicy: UnauthorizedFeedbackPolicy {
+        switch self {
+        case .getSessionCheck:
+            return .suppressGlobalSessionExpired
+        default:
+            return .showGlobalSessionExpired
+        }
+    }
     
     /// 프로필 멀티파트 업로드 (DTO + 선택 이미지)
     private func makeProfileMultipartUpload<T: Encodable>(dto: T, imageData: Data?) -> RequestTask {
