@@ -24,6 +24,20 @@ final class NetworkErrorFeedbackPolicyTests: XCTestCase {
         )
     }
 
+    func test_unauthorized_whenSessionExpiredSuppressed_hidesProgressOnly() {
+        let events: [NetworkFeedbackEvent] = NetworkErrorFeedbackPolicy.events(
+            for: .unauthorized(message: "세션 만료"),
+            unauthorizedPolicy: .suppressGlobalSessionExpired
+        )
+
+        XCTAssertEqual(
+            events,
+            [
+                .hideProgress
+            ]
+        )
+    }
+
     func test_notFound_hidesProgressAndShowsServerMessage() {
         let events: [NetworkFeedbackEvent] = NetworkErrorFeedbackPolicy.events(
             for: .notFound(message: "대상을 찾지 못했어요")
