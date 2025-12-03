@@ -181,6 +181,15 @@ final class UserRepositoryImplTests: XCTestCase {
 
         XCTAssertEqual(networkService.requestedPaths, ["/logout"])
     }
+
+    func test_postWithdrawal_acceptsEmptyMutationAck() async throws {
+        let networkService: FakeNetworkService = FakeNetworkService()
+        let sut: UserRepositoryImpl = UserRepositoryImpl(networkService: networkService)
+
+        try await sut.postWithdrawal()
+
+        XCTAssertEqual(networkService.requestedPaths, ["/members/withdraw"])
+    }
 }
 
 private final class FakeNetworkService: NetworkServing {

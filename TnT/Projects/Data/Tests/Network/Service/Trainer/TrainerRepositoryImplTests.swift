@@ -212,6 +212,15 @@ final class TrainerRepositoryImplTests: XCTestCase {
         XCTAssertEqual(networkService.lastJSONBody?["end"] as? String, "2025-01-17T11:00:00Z")
         XCTAssertEqual(networkService.lastJSONBody?["traineeId"] as? Int, 7)
     }
+
+    func test_completeLesson_acceptsEmptyMutationAck() async throws {
+        let networkService: FakeTrainerNetworkService = FakeTrainerNetworkService()
+        let sut: TrainerRepositoryImpl = TrainerRepositoryImpl(networkService: networkService)
+
+        try await sut.putCompleteLesson(lessonId: 42)
+
+        XCTAssertEqual(networkService.requestedPaths, ["lessons/42/complete"])
+    }
 }
 
 private final class FakeTrainerNetworkService: NetworkServing {
