@@ -11,7 +11,7 @@ import Foundation
 /// 네트워크 요청 재시도를 처리하는 인터셉터
 struct RetryInterceptor: Interceptor {
     let priority: InterceptorPriority = .lowest
-    let maxRetryCount: Int
+    let maxRetryCount: Int?
     
     // 재시도가 필요한 네트워크 오류 목록
     let retryableErrors: Set<URLError.Code> = [
@@ -29,9 +29,22 @@ struct RetryInterceptor: Interceptor {
     }
     
     func retry(request: URLRequest, dueTo error: Error, attempt: Int) async throws -> Bool {
-        if attempt >= maxRetryCount { return false }
-        guard let urlError = error as? URLError, retryableErrors.contains(urlError.code) else { return false }
-        return true
+        guard let maxRetryCount, attempt < maxRetryCount else { return false }
+
+        if let urlError = URLError.resolve(from: error) {
+            return retryableErrors.contains(urlError.code)
+        }
+
+        if let networkError = error as? NetworkError {
+            switch networkError {
+            case .timeout, .noInternet:
+                return true
+            default:
+                return false
+            }
+        }
+
+        return false
     }
 }
 

@@ -24,14 +24,17 @@ public final class NetworkService {
     
     private let session: URLSession
     private let feedbackClient: NetworkFeedbackClient
+    private let observabilityClient: NetworkObservabilityClient
     
     /// 초기화 메서드 내부 제한
-    private init(
+    init(
         session: URLSession = .shared,
-        feedbackClient: NetworkFeedbackClient = .live
+        feedbackClient: NetworkFeedbackClient = .live,
+        observabilityClient: NetworkObservabilityClient = .noop
     ) {
         self.session = session
         self.feedbackClient = feedbackClient
+        self.observabilityClient = observabilityClient
     }
     
     /// 일반적인 네트워크 요청 처리 메서드
@@ -47,15 +50,22 @@ public final class NetworkService {
         do {
             // URL Request 생성
             var request: URLRequest = try buildRequest(from: target)
+            emitObservation(NetworkObservationEventFactory.start(target: target))
             request = try await pipeline.adapt(request)
             
             // Request 수행
             let data: Data = try await executeRequest(request, pipeline: pipeline)
             
             // Data 디코딩
-            return try decodeData(data, as: decodingType)
+            let result: T = try decodeData(data, as: decodingType)
+            emitObservation(NetworkObservationEventFactory.success(target: target))
+            return result
         } catch let error as NetworkError {
-            for event in NetworkErrorFeedbackPolicy.events(for: error) {
+            emitObservation(NetworkObservationEventFactory.failure(target: target, error: error))
+            for event in NetworkErrorFeedbackPolicy.events(
+                for: error,
+                unauthorizedPolicy: target.unauthorizedFeedbackPolicy
+            ) {
                 feedbackClient.send(event)
             }
             throw error
@@ -64,6 +74,16 @@ public final class NetworkService {
 }
 
 extension NetworkService: NetworkServing {}
+
+private extension NetworkService {
+    func emitObservation(_ event: NetworkObservationEvent) {
+        do {
+            try observabilityClient.emit(event)
+        } catch {
+            return
+        }
+    }
+}
 
 // MARK: - Private Helper Methods
 private extension NetworkService {
@@ -81,7 +101,11 @@ private extension NetworkService {
     /// 요청 실행 및 재시도 처리
     func executeRequest(_ request: URLRequest, pipeline: InterceptorPipeline) async throws -> Data {
         let maxRetryCount: Int = pipeline.getMaxRetryCount() ?? 0
-        return try await performRequestWithRetry(with: maxRetryCount) { attempt in
+        return try await performRequestWithRetry(
+            request: request,
+            pipeline: pipeline,
+            maxRetryCount: maxRetryCount
+        ) {
             let (data, response): (Data, URLResponse) = try await session.data(for: request)
             try await pipeline.validate(response, data: data)
             return data
@@ -89,21 +113,49 @@ private extension NetworkService {
     }
     
     /// 재시도 로직 처리
-    func performRequestWithRetry<T>(with maxRetryCount: Int, _ operation: (_ attempt: Int) async throws -> T) async throws -> T {
+    func performRequestWithRetry<T>(
+        request: URLRequest,
+        pipeline: InterceptorPipeline,
+        maxRetryCount: Int,
+        _ operation: () async throws -> T
+    ) async throws -> T {
         var attempt: Int = 0
-        while attempt <= maxRetryCount {
+
+        while true {
             do {
-                return try await operation(attempt)
-            } catch let error as NetworkError {
-                attempt += 1
-                if attempt >= maxRetryCount {
-                    throw error
+                return try await operation()
+            } catch {
+                let mappedError: Error = mapTransportErrorIfNeeded(error)
+
+                guard attempt < maxRetryCount else {
+                    throw mappedError
                 }
-                // 재시도 시 지연 시간 추가
-                try await Task.sleep(nanoseconds: UInt64(pow(2.0, Double(attempt)) * 100_000_000))
+
+                let shouldRetry: Bool = try await pipeline.shouldRetry(
+                    request,
+                    dueTo: error,
+                    attempt: attempt
+                )
+
+                guard shouldRetry else {
+                    throw mappedError
+                }
+
+                try await Task.sleep(nanoseconds: retryDelayNanoseconds(for: attempt))
+                attempt += 1
             }
         }
-        throw NetworkError.unknown(statusCode: nil, message: "Max retry limit reached")
+    }
+
+    func mapTransportErrorIfNeeded(_ error: Error) -> Error {
+        if let urlError = URLError.resolve(from: error) {
+            return NetworkError.from(urlError: urlError)
+        }
+        return error
+    }
+
+    func retryDelayNanoseconds(for attempt: Int) -> UInt64 {
+        UInt64(pow(2.0, Double(attempt + 1)) * 100_000_000)
     }
     
     /// JSON 데이터 디코딩
