@@ -1,0 +1,399 @@
+//
+//  NetworkServicePolicyTests.swift
+//  DataTests
+//
+//  Created by 박민서 on 12/4/25.
+//  Copyright © 2025 yapp25thTeamTnT. All rights reserved.
+//
+
+import Foundation
+import XCTest
+@testable import Data
+
+final class NetworkServicePolicyTests: XCTestCase {
+    override func tearDown() {
+        URLProtocolStub.reset()
+        super.tearDown()
+    }
+
+    func test_request_retriesThroughPipelineShouldRetry() async throws {
+        URLProtocolStub.requestHandler = { request in
+            if URLProtocolStub.requestCount < 3 {
+                throw URLError(.timedOut)
+            }
+            let response = HTTPURLResponse(
+                url: request.url!,
+                statusCode: 200,
+                httpVersion: nil,
+                headerFields: nil
+            )!
+            return (response, Data(#"{"value":"ok"}"#.utf8))
+        }
+
+        let retryRecorder = RetryRecorder(shouldRetry: true, maxRetryCount: 2)
+        let sut = NetworkService(session: URLSession.stubbed, feedbackClient: .init(send: { _ in }))
+        let result = try await sut.request(
+            TestTarget(interceptors: [
+                ResponseValidatorInterceptor(),
+                RecordingRetryInterceptor(recorder: retryRecorder)
+            ]),
+            decodingType: TestResponse.self
+        )
+
+        XCTAssertEqual(result.value, "ok")
+        XCTAssertEqual(URLProtocolStub.requestCount, 3)
+        XCTAssertEqual(retryRecorder.retryCallCount, 2)
+    }
+
+    func test_request_mapsURLErrorAndPreservesFeedbackPathAfterRetryFailure() async throws {
+        var events: [NetworkFeedbackEvent] = []
+        let feedbackClient = NetworkFeedbackClient(send: { events.append($0) })
+
+        URLProtocolStub.requestHandler = { _ in
+            throw URLError(.notConnectedToInternet)
+        }
+
+        let sut = NetworkService(session: URLSession.stubbed, feedbackClient: feedbackClient)
+
+        do {
+            _ = try await sut.request(
+                TestTarget(interceptors: [
+                    ProgressIndicatorInterceptor(feedbackClient: feedbackClient),
+                    ResponseValidatorInterceptor(),
+                    RetryInterceptor(maxRetryCount: 1)
+                ]),
+                decodingType: TestResponse.self
+            )
+            XCTFail("notConnectedToInternet should throw NetworkError.noInternet")
+        } catch let error as NetworkError {
+            guard case .noInternet = error else { return XCTFail("Expected noInternet, got \(error)") }
+        } catch {
+            XCTFail("Expected NetworkError, got \(error)")
+        }
+
+        XCTAssertEqual(URLProtocolStub.requestCount, 2)
+        XCTAssertEqual(events.first, .showProgress)
+        XCTAssertTrue(events.contains(.hideProgress))
+        XCTAssertTrue(events.contains(.showToast(message: "서버 요청에 실패했어요")))
+    }
+
+    func test_request_doesNotRetryWhenPipelineRejectsRetry() async throws {
+        URLProtocolStub.requestHandler = { _ in
+            throw URLError(.timedOut)
+        }
+
+        let retryRecorder = RetryRecorder(shouldRetry: false, maxRetryCount: 2)
+        let sut = NetworkService(session: URLSession.stubbed, feedbackClient: .init(send: { _ in }))
+
+        do {
+            _ = try await sut.request(
+                TestTarget(interceptors: [RecordingRetryInterceptor(recorder: retryRecorder)]),
+                decodingType: TestResponse.self
+            )
+            XCTFail("timedOut should throw NetworkError.timeout")
+        } catch let error as NetworkError {
+            guard case .timeout = error else { return XCTFail("Expected timeout, got \(error)") }
+        } catch {
+            XCTFail("Expected NetworkError, got \(error)")
+        }
+
+        XCTAssertEqual(URLProtocolStub.requestCount, 1)
+        XCTAssertEqual(retryRecorder.retryCallCount, 1)
+    }
+
+    func test_request_whenUnauthorizedAndSessionFeedbackSuppressed_hidesProgressOnly() async throws {
+        var events: [NetworkFeedbackEvent] = []
+        let feedbackClient = NetworkFeedbackClient(send: { events.append($0) })
+
+        URLProtocolStub.requestHandler = { request in
+            let response = HTTPURLResponse(
+                url: request.url!,
+                statusCode: 401,
+                httpVersion: nil,
+                headerFields: nil
+            )!
+            return (response, Data(#"{"message":"세션이 만료되었어요"}"#.utf8))
+        }
+
+        let sut = NetworkService(session: URLSession.stubbed, feedbackClient: feedbackClient)
+
+        do {
+            _ = try await sut.request(
+                TestTarget(
+                    interceptors: [ResponseValidatorInterceptor()],
+                    unauthorizedFeedbackPolicy: .suppressGlobalSessionExpired
+                ),
+                decodingType: TestResponse.self
+            )
+            XCTFail("401 should throw NetworkError.unauthorized")
+        } catch let error as NetworkError {
+            guard case .unauthorized = error else { return XCTFail("Expected unauthorized, got \(error)") }
+        } catch {
+            XCTFail("Expected NetworkError, got \(error)")
+        }
+
+        XCTAssertEqual(events, [.hideProgress])
+    }
+
+    func test_request_whenUnauthorizedAndSessionFeedbackNotSuppressed_showsSessionExpired() async throws {
+        var events: [NetworkFeedbackEvent] = []
+        let feedbackClient = NetworkFeedbackClient(send: { events.append($0) })
+
+        URLProtocolStub.requestHandler = { request in
+            let response = HTTPURLResponse(
+                url: request.url!,
+                statusCode: 401,
+                httpVersion: nil,
+                headerFields: nil
+            )!
+            return (response, Data(#"{"message":"세션이 만료되었어요"}"#.utf8))
+        }
+
+        let sut = NetworkService(session: URLSession.stubbed, feedbackClient: feedbackClient)
+
+        do {
+            _ = try await sut.request(
+                TestTarget(interceptors: [ResponseValidatorInterceptor()]),
+                decodingType: TestResponse.self
+            )
+            XCTFail("401 should throw NetworkError.unauthorized")
+        } catch let error as NetworkError {
+            guard case .unauthorized = error else { return XCTFail("Expected unauthorized, got \(error)") }
+        } catch {
+            XCTFail("Expected NetworkError, got \(error)")
+        }
+
+        XCTAssertEqual(events, [.hideProgress, .showSessionExpired])
+    }
+
+    func test_request_whenSuccess_emitsStartAndSuccessObservation() async throws {
+        var observations: [NetworkObservationEvent] = []
+
+        URLProtocolStub.requestHandler = { request in
+            let response = HTTPURLResponse(
+                url: request.url!,
+                statusCode: 200,
+                httpVersion: nil,
+                headerFields: nil
+            )!
+            return (response, Data(#"{"value":"ok"}"#.utf8))
+        }
+
+        let sut = NetworkService(
+            session: URLSession.stubbed,
+            feedbackClient: .init(send: { _ in }),
+            observabilityClient: .init(emit: { observations.append($0) })
+        )
+
+        let result = try await sut.request(
+            TestTarget(interceptors: [ResponseValidatorInterceptor()]),
+            decodingType: TestResponse.self
+        )
+
+        XCTAssertEqual(result.value, "ok")
+        XCTAssertEqual(observations.map(\.name), [
+            "network.request.start",
+            "network.request.success"
+        ])
+        XCTAssertEqual(observations.first?.attributes, [
+            "http.method": "GET",
+            "url.host": "example.com",
+            "url.path_template": "/network-policy"
+        ])
+    }
+
+    func test_request_whenFailure_emitsFailureObservationWithErrorKindAndCode() async throws {
+        var observations: [NetworkObservationEvent] = []
+
+        URLProtocolStub.requestHandler = { request in
+            let response = HTTPURLResponse(
+                url: request.url!,
+                statusCode: 409,
+                httpVersion: nil,
+                headerFields: nil
+            )!
+            return (response, Data(#"{"message":"이미 연결된 상태예요"}"#.utf8))
+        }
+
+        let sut = NetworkService(
+            session: URLSession.stubbed,
+            feedbackClient: .init(send: { _ in }),
+            observabilityClient: .init(emit: { observations.append($0) })
+        )
+
+        do {
+            _ = try await sut.request(
+                TestTarget(interceptors: [ResponseValidatorInterceptor()]),
+                decodingType: TestResponse.self
+            )
+            XCTFail("409 should throw NetworkError.conflict")
+        } catch let error as NetworkError {
+            guard case .conflict = error else { return XCTFail("Expected conflict, got \(error)") }
+        } catch {
+            XCTFail("Expected NetworkError, got \(error)")
+        }
+
+        XCTAssertEqual(observations.map(\.name), [
+            "network.request.start",
+            "network.request.failure"
+        ])
+        XCTAssertEqual(observations.last?.attributes["error.kind"], "conflict")
+        XCTAssertEqual(observations.last?.attributes["error.code"], "409")
+    }
+
+    func test_request_whenStartObservationFails_preservesRequestSuccess() async throws {
+        URLProtocolStub.requestHandler = { request in
+            let response = HTTPURLResponse(
+                url: request.url!,
+                statusCode: 200,
+                httpVersion: nil,
+                headerFields: nil
+            )!
+            return (response, Data(#"{"value":"ok"}"#.utf8))
+        }
+
+        let sut = NetworkService(
+            session: URLSession.stubbed,
+            feedbackClient: .init(send: { _ in }),
+            observabilityClient: .init(emit: { _ in throw ObservationTestError.emitFailed })
+        )
+
+        let result = try await sut.request(
+            TestTarget(interceptors: [ResponseValidatorInterceptor()]),
+            decodingType: TestResponse.self
+        )
+
+        XCTAssertEqual(result.value, "ok")
+    }
+
+    func test_request_whenFailureObservationFails_preservesOriginalRequestFailure() async throws {
+        URLProtocolStub.requestHandler = { request in
+            let response = HTTPURLResponse(
+                url: request.url!,
+                statusCode: 500,
+                httpVersion: nil,
+                headerFields: nil
+            )!
+            return (response, Data(#"{"message":"서버 오류"}"#.utf8))
+        }
+
+        let sut = NetworkService(
+            session: URLSession.stubbed,
+            feedbackClient: .init(send: { _ in }),
+            observabilityClient: .init(emit: { _ in throw ObservationTestError.emitFailed })
+        )
+
+        do {
+            _ = try await sut.request(
+                TestTarget(interceptors: [ResponseValidatorInterceptor()]),
+                decodingType: TestResponse.self
+            )
+            XCTFail("500 should throw NetworkError.serverError")
+        } catch let error as NetworkError {
+            guard case .serverError = error else {
+                return XCTFail("Expected serverError, got \(error)")
+            }
+        } catch {
+            XCTFail("Expected NetworkError, got \(error)")
+        }
+    }
+
+    func test_observationPathTemplate_masksDynamicSegments() {
+        XCTAssertEqual(
+            NetworkObservationEventFactory.sanitizedPathTemplate("/invitation-code/verify/ABCD1234"),
+            "/invitation-code/verify/{value}"
+        )
+        XCTAssertEqual(
+            NetworkObservationEventFactory.sanitizedPathTemplate("lessons/42/complete"),
+            "lessons/{id}/complete"
+        )
+    }
+}
+
+private struct TestResponse: Decodable, Equatable {
+    let value: String
+}
+
+private struct TestTarget: TargetType {
+    let interceptors: [any Interceptor]
+    var unauthorizedFeedbackPolicy: UnauthorizedFeedbackPolicy = .showGlobalSessionExpired
+    var path: String = "/network-policy"
+
+    var baseURL: URL { URL(string: "https://example.com")! }
+    var method: HTTPMethod { .get }
+    var task: RequestTask { .requestPlain }
+    var headers: [String: String]? { nil }
+}
+
+private enum ObservationTestError: Error {
+    case emitFailed
+}
+
+private final class RetryRecorder {
+    let shouldRetry: Bool
+    let maxRetryCount: Int
+    private(set) var retryCallCount = 0
+
+    init(shouldRetry: Bool, maxRetryCount: Int) {
+        self.shouldRetry = shouldRetry
+        self.maxRetryCount = maxRetryCount
+    }
+
+    func record() -> Bool {
+        retryCallCount += 1
+        return shouldRetry
+    }
+}
+
+private struct RecordingRetryInterceptor: Interceptor {
+    let priority: InterceptorPriority = .lowest
+    let recorder: RetryRecorder
+
+    var maxRetryCount: Int? { recorder.maxRetryCount }
+
+    func retry(request: URLRequest, dueTo error: Error, attempt: Int) async throws -> Bool {
+        recorder.record()
+    }
+}
+
+private final class URLProtocolStub: URLProtocol {
+    static var requestHandler: ((URLRequest) throws -> (HTTPURLResponse, Data))?
+    private(set) static var requestCount = 0
+
+    static func reset() {
+        requestHandler = nil
+        requestCount = 0
+    }
+
+    override static func canInit(with request: URLRequest) -> Bool { true }
+
+    override static func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        Self.requestCount += 1
+
+        guard let requestHandler = Self.requestHandler else {
+            client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
+            return
+        }
+
+        do {
+            let (response, data) = try requestHandler(request)
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: data)
+            client?.urlProtocolDidFinishLoading(self)
+        } catch {
+            client?.urlProtocol(self, didFailWithError: error)
+        }
+    }
+
+    override func stopLoading() {}
+}
+
+private extension URLSession {
+    static var stubbed: URLSession {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [URLProtocolStub.self]
+        return URLSession(configuration: configuration)
+    }
+}
