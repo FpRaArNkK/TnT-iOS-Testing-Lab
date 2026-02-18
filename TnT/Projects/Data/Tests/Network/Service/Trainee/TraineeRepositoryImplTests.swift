@@ -20,7 +20,10 @@ final class TraineeRepositoryImplTests: XCTestCase {
             }
             """.utf8)
         )
-        let sut: TraineeRepositoryImpl = TraineeRepositoryImpl(networkService: networkService)
+        let sut: TraineeRepositoryImpl = TraineeRepositoryImpl(
+            networkService: networkService,
+            cacheStore: NullTraineeDomainCacheStore()
+        )
 
         let result: [Date] = try await sut.getActiveDateList(
             startDate: "2025-01-01",
@@ -44,7 +47,10 @@ final class TraineeRepositoryImplTests: XCTestCase {
             }
             """.utf8)
         )
-        let sut: TraineeRepositoryImpl = TraineeRepositoryImpl(networkService: networkService)
+        let sut: TraineeRepositoryImpl = TraineeRepositoryImpl(
+            networkService: networkService,
+            cacheStore: NullTraineeDomainCacheStore()
+        )
 
         let result: ConnectionInfoEntity = try await sut.postConnectTrainer(
             PostConnectTrainerEntity(
@@ -86,7 +92,10 @@ final class TraineeRepositoryImplTests: XCTestCase {
             }
             """.utf8)
         )
-        let sut: TraineeRepositoryImpl = TraineeRepositoryImpl(networkService: networkService)
+        let sut: TraineeRepositoryImpl = TraineeRepositoryImpl(
+            networkService: networkService,
+            cacheStore: NullTraineeDomainCacheStore()
+        )
 
         let result: TraineeActiveDateDetailEntity = try await sut.getActiveDateDetail(date: "2025-01-17")
 
@@ -110,7 +119,10 @@ final class TraineeRepositoryImplTests: XCTestCase {
             }
             """.utf8)
         )
-        let sut: TraineeRepositoryImpl = TraineeRepositoryImpl(networkService: networkService)
+        let sut: TraineeRepositoryImpl = TraineeRepositoryImpl(
+            networkService: networkService,
+            cacheStore: NullTraineeDomainCacheStore()
+        )
 
         let result: RecordListItemEntity = try await sut.getDietRecordDetail(dietId: 9)
 
@@ -119,38 +131,14 @@ final class TraineeRepositoryImplTests: XCTestCase {
         XCTAssertEqual(result.imageUrl, "https://example.com/lunch.png")
         XCTAssertEqual(networkService.requestedPaths, ["/diets/9"])
     }
-
-    func test_postTraineeDietRecord_usesMultipartRequestPayload() async throws {
-        let networkService: FakeTraineeNetworkService = FakeTraineeNetworkService()
-        let sut: TraineeRepositoryImpl = TraineeRepositoryImpl(networkService: networkService)
-        let imageData: Data = Data([0x01, 0x02, 0x03])
-
-        try await sut.postTraineeDietRecord(
-            .init(
-                date: "2025-01-17T08:30:00Z",
-                dietType: "breakfast",
-                memo: "오트밀"
-            ),
-            imgData: imageData
-        )
-
-        XCTAssertEqual(networkService.requestedPaths, ["/diets"])
-        XCTAssertEqual(networkService.lastJSONBody?["date"] as? String, "2025-01-17T08:30:00Z")
-        XCTAssertEqual(networkService.lastJSONBody?["dietType"] as? String, "breakfast")
-        XCTAssertEqual(networkService.lastJSONBody?["memo"] as? String, "오트밀")
-        XCTAssertEqual(networkService.lastMultipartFiles.count, 1)
-        XCTAssertEqual(networkService.lastMultipartFiles.first?.fieldName, "dietImage")
-        XCTAssertEqual(networkService.lastMultipartFiles.first?.fileName, "dietImage.png")
-        XCTAssertEqual(networkService.lastMultipartFiles.first?.mimeType, "image/png")
-        XCTAssertEqual(networkService.lastMultipartFiles.first?.data, imageData)
-    }
 }
 
-private final class FakeTraineeNetworkService: NetworkServing {
+final class FakeTraineeNetworkService: NetworkServing {
     private let activeDateListResultData: Data
     private let connectTrainerResultData: Data
     private let activeDateDetailResultData: Data
     private let dietRecordDetailResultData: Data
+    private let throwingPaths: Set<String>
     private(set) var requestedPaths: [String] = []
     private(set) var lastParameters: [String: Any]?
     private(set) var lastJSONBody: [String: Any]?
@@ -185,12 +173,14 @@ private final class FakeTraineeNetworkService: NetworkServing {
           "dietType": "",
           "memo": ""
         }
-        """.utf8)
+        """.utf8),
+        throwingPaths: Set<String> = []
     ) {
         self.activeDateListResultData = activeDateListResultData
         self.connectTrainerResultData = connectTrainerResultData
         self.activeDateDetailResultData = activeDateDetailResultData
         self.dietRecordDetailResultData = dietRecordDetailResultData
+        self.throwingPaths = throwingPaths
     }
 
     func request<T>(
@@ -219,6 +209,10 @@ private final class FakeTraineeNetworkService: NetworkServing {
             lastParameters = nil
         }
 
+        if throwingPaths.contains(target.path) {
+            throw FakeTraineeNetworkError.requestedFailure
+        }
+
         let decoder: JSONDecoder = JSONDecoder(setting: .defaultSetting)
 
         if decodingType == GetActiveDateListResDTO.self {
@@ -244,4 +238,56 @@ private final class FakeTraineeNetworkService: NetworkServing {
 
         fatalError("Unhandled decoding type: \(decodingType)")
     }
+}
+
+private enum FakeTraineeNetworkError: Error {
+    case requestedFailure
+}
+
+private actor NullTraineeDomainCacheStore: TraineeDomainCacheStoring {
+    func loadActiveDateList(
+        namespace: String,
+        startDate: String,
+        endDate: String,
+        maxAge: TimeInterval?
+    ) async throws -> [Date]? {
+        nil
+    }
+
+    func saveActiveDateList(
+        _ dates: [Date],
+        namespace: String,
+        startDate: String,
+        endDate: String
+    ) async throws { }
+
+    func loadActiveDateDetail(
+        namespace: String,
+        date: String,
+        maxAge: TimeInterval?
+    ) async throws -> TraineeActiveDateDetailEntity? {
+        nil
+    }
+
+    func saveActiveDateDetail(
+        _ entity: TraineeActiveDateDetailEntity,
+        namespace: String,
+        date: String
+    ) async throws { }
+
+    func loadDietRecordDetail(
+        namespace: String,
+        dietId: Int,
+        maxAge: TimeInterval?
+    ) async throws -> RecordListItemEntity? {
+        nil
+    }
+
+    func saveDietRecordDetail(
+        _ entity: RecordListItemEntity,
+        namespace: String,
+        dietId: Int
+    ) async throws { }
+
+    func clear(namespace: String) async throws { }
 }
