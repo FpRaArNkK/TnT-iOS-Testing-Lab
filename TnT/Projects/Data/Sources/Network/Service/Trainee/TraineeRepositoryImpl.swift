@@ -30,13 +30,28 @@ struct PostConnectTrainerResponseDTO: Decodable {
 /// 트레이니 관련 네트워크 요청을 처리하는 TraineeRepository 구현체
 public struct TraineeRepositoryImpl: TraineeRepository {
     private let networkService: any NetworkServing
+    private let cacheStore: any TraineeDomainCacheStoring
+    private let sessionTokenClient: SessionTokenClient
+    private let cacheFreshTimeInterval: TimeInterval
     
     public init() {
-        self.networkService = NetworkService.shared
+        self.init(
+            networkService: NetworkService.shared,
+            cacheStore: TraineeDomainCacheStore.live,
+            sessionTokenClient: .live
+        )
     }
 
-    init(networkService: any NetworkServing) {
+    init(
+        networkService: any NetworkServing,
+        cacheStore: any TraineeDomainCacheStoring = TraineeDomainCacheStore.live,
+        sessionTokenClient: SessionTokenClient = .live,
+        cacheFreshTimeInterval: TimeInterval = 60 * 5
+    ) {
         self.networkService = networkService
+        self.cacheStore = cacheStore
+        self.sessionTokenClient = sessionTokenClient
+        self.cacheFreshTimeInterval = cacheFreshTimeInterval
     }
     
     public func postConnectTrainer(_ entity: PostConnectTrainerEntity) async throws -> ConnectionInfoEntity {
@@ -52,29 +67,138 @@ public struct TraineeRepositoryImpl: TraineeRepository {
             TraineeTargetType.postTraineeDietRecord(entity: entity, imgData: imgData),
             decodingType: EmptyResponse.self
         )
+        if let namespace: String = cacheNamespace {
+            try? await cacheStore.clear(namespace: namespace)
+        }
     }
     
     public func getActiveDateList(startDate: String, endDate: String) async throws -> [Date] {
-        let response: GetActiveDateListResDTO = try await networkService.request(
-            TraineeTargetType.getActiveDateList(startDate: startDate, endDate: endDate),
-            decodingType: GetActiveDateListResDTO.self
-        )
-        return response.toDates()
+        let namespace: String? = cacheNamespace
+
+        if let namespace,
+           let cached: [Date] = try? await cacheStore.loadActiveDateList(
+            namespace: namespace,
+            startDate: startDate,
+            endDate: endDate,
+            maxAge: cacheFreshTimeInterval
+        ) {
+            return cached
+        }
+
+        do {
+            let response: GetActiveDateListResDTO = try await networkService.request(
+                TraineeTargetType.getActiveDateList(startDate: startDate, endDate: endDate),
+                decodingType: GetActiveDateListResDTO.self
+            )
+            let dates: [Date] = response.toDates()
+            if let namespace {
+                try? await cacheStore.saveActiveDateList(
+                    dates,
+                    namespace: namespace,
+                    startDate: startDate,
+                    endDate: endDate
+                )
+            }
+            return dates
+        } catch {
+            if let namespace,
+               let cached: [Date] = try? await cacheStore.loadActiveDateList(
+                namespace: namespace,
+                startDate: startDate,
+                endDate: endDate,
+                maxAge: nil
+            ) {
+                return cached
+            }
+            throw error
+        }
     }
     
     public func getActiveDateDetail(date: String) async throws -> TraineeActiveDateDetailEntity {
-        let response: GetActiveDateDetailResDTO = try await networkService.request(
-            TraineeTargetType.getActiveDateDetail(date: date),
-            decodingType: GetActiveDateDetailResDTO.self
-        )
-        return response.toEntity()
+        let namespace: String? = cacheNamespace
+
+        if let namespace,
+           let cached: TraineeActiveDateDetailEntity = try? await cacheStore.loadActiveDateDetail(
+            namespace: namespace,
+            date: date,
+            maxAge: cacheFreshTimeInterval
+        ) {
+            return cached
+        }
+
+        do {
+            let response: GetActiveDateDetailResDTO = try await networkService.request(
+                TraineeTargetType.getActiveDateDetail(date: date),
+                decodingType: GetActiveDateDetailResDTO.self
+            )
+            let entity: TraineeActiveDateDetailEntity = response.toEntity()
+            if let namespace {
+                try? await cacheStore.saveActiveDateDetail(
+                    entity,
+                    namespace: namespace,
+                    date: date
+                )
+            }
+            return entity
+        } catch {
+            if let namespace,
+               let cached: TraineeActiveDateDetailEntity = try? await cacheStore.loadActiveDateDetail(
+                namespace: namespace,
+                date: date,
+                maxAge: nil
+            ) {
+                return cached
+            }
+            throw error
+        }
     }
     
     public func getDietRecordDetail(dietId: Int) async throws -> RecordListItemEntity {
-        let response: DietResDTO = try await networkService.request(
-            TraineeTargetType.getDietRecordDetail(dietId: dietId),
-            decodingType: DietResDTO.self
-        )
-        return response.toEntity()
+        let namespace: String? = cacheNamespace
+
+        if let namespace,
+           let cached: RecordListItemEntity = try? await cacheStore.loadDietRecordDetail(
+            namespace: namespace,
+            dietId: dietId,
+            maxAge: cacheFreshTimeInterval
+        ) {
+            return cached
+        }
+
+        do {
+            let response: DietResDTO = try await networkService.request(
+                TraineeTargetType.getDietRecordDetail(dietId: dietId),
+                decodingType: DietResDTO.self
+            )
+            let entity: RecordListItemEntity = response.toEntity()
+            if let namespace {
+                try? await cacheStore.saveDietRecordDetail(
+                    entity,
+                    namespace: namespace,
+                    dietId: dietId
+                )
+            }
+            return entity
+        } catch {
+            if let namespace,
+               let cached: RecordListItemEntity = try? await cacheStore.loadDietRecordDetail(
+                namespace: namespace,
+                dietId: dietId,
+                maxAge: nil
+            ) {
+                return cached
+            }
+            throw error
+        }
+    }
+}
+
+private extension TraineeRepositoryImpl {
+    var cacheNamespace: String? {
+        guard let sessionId: String = try? sessionTokenClient.readSessionId(),
+              !sessionId.isEmpty else {
+            return nil
+        }
+        return sessionId
     }
 }
