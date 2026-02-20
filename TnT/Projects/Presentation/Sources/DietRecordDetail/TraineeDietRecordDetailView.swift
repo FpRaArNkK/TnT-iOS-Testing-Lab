@@ -59,7 +59,7 @@ public struct TraineeDietRecordDetailView: View {
     // MARK: - Sections
     @ViewBuilder
     private func ImageSection() -> some View {
-        AsyncImage(url: store.dietImageURL) { phase in
+        CachedDietRecordImage(url: store.dietImageURL) { phase in
             switch phase {
             case .empty:
                 if store.dietImageURL != nil {
@@ -81,10 +81,7 @@ public struct TraineeDietRecordDetailView: View {
                 .aspectRatio(1.0, contentMode: .fit)
                 .padding(20)
                 
-            case .failure(let error):
-                EmptyView()
-                
-            @unknown default:
+            case .failure:
                 EmptyView()
             }
         }
