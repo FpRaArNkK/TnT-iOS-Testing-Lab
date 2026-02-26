@@ -137,7 +137,7 @@ extension TrainerManagementView {
         
         var body: some View {
             if let urlString = imageURL, let url = URL(string: urlString) {
-                AsyncImage(url: url) { phase in
+                CachedRemoteImage(url: url) { phase in
                     switch phase {
                     case .empty:
                         ProgressView()
