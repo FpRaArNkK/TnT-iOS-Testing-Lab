@@ -15,13 +15,28 @@ import Domain
 public struct TrainerRepositoryImpl: TrainerRepository {
     
     private let networkService: any NetworkServing
+    private let cacheStore: any TrainerDomainCacheStoring
+    private let sessionTokenClient: SessionTokenClient
+    private let cacheFreshTimeInterval: TimeInterval
     
     public init() {
-        self.networkService = NetworkService.shared
+        self.init(
+            networkService: NetworkService.shared,
+            cacheStore: TrainerDomainCacheStore.live,
+            sessionTokenClient: .live
+        )
     }
 
-    init(networkService: any NetworkServing) {
+    init(
+        networkService: any NetworkServing,
+        cacheStore: any TrainerDomainCacheStoring = TrainerDomainCacheStore.live,
+        sessionTokenClient: SessionTokenClient = .live,
+        cacheFreshTimeInterval: TimeInterval = 60 * 5
+    ) {
         self.networkService = networkService
+        self.cacheStore = cacheStore
+        self.sessionTokenClient = sessionTokenClient
+        self.cacheFreshTimeInterval = cacheFreshTimeInterval
     }
     
     public func getVerifyInvitationCode(code: String) async throws -> InvitationCodeVerificationEntity {
@@ -49,35 +64,159 @@ public struct TrainerRepositoryImpl: TrainerRepository {
     }
     
     public func getDateSessionList(date: String) async throws -> GetDateSessionListEntity {
-        let response: GetDateSessionListDTO = try await networkService.request(
-            TrainerTargetType.getDateLessonList(date: date),
-            decodingType: GetDateSessionListDTO.self
-        )
-        return response.toEntity()
+        let namespace: String? = cacheNamespace
+
+        if let namespace,
+           let cached: GetDateSessionListEntity = try? await cacheStore.loadDateSessionList(
+            namespace: namespace,
+            date: date,
+            maxAge: cacheFreshTimeInterval
+        ) {
+            return cached
+        }
+
+        do {
+            let response: GetDateSessionListDTO = try await networkService.request(
+                TrainerTargetType.getDateLessonList(date: date),
+                decodingType: GetDateSessionListDTO.self
+            )
+            let entity: GetDateSessionListEntity = response.toEntity()
+            if let namespace {
+                try? await cacheStore.saveDateSessionList(
+                    entity,
+                    namespace: namespace,
+                    date: date
+                )
+            }
+            return entity
+        } catch {
+            if let namespace,
+               let cached: GetDateSessionListEntity = try? await cacheStore.loadDateSessionList(
+                namespace: namespace,
+                date: date,
+                maxAge: nil
+            ) {
+                return cached
+            }
+            throw error
+        }
     }
     
     public func getMonthlyLessonList(year: Int, month: Int) async throws -> [DailyLessonCountEntity] {
-        let response: GetMonthlyLessonListResDTO = try await networkService.request(
-            TrainerTargetType.getMonthlyLessonList(year: year, month: month),
-            decodingType: GetMonthlyLessonListResDTO.self
-        )
-        return response.toEntity()
+        let namespace: String? = cacheNamespace
+
+        if let namespace,
+           let cached: [DailyLessonCountEntity] = try? await cacheStore.loadMonthlyLessonList(
+            namespace: namespace,
+            year: year,
+            month: month,
+            maxAge: cacheFreshTimeInterval
+        ) {
+            return cached
+        }
+
+        do {
+            let response: GetMonthlyLessonListResDTO = try await networkService.request(
+                TrainerTargetType.getMonthlyLessonList(year: year, month: month),
+                decodingType: GetMonthlyLessonListResDTO.self
+            )
+            let entity: [DailyLessonCountEntity] = response.toEntity()
+            if let namespace {
+                try? await cacheStore.saveMonthlyLessonList(
+                    entity,
+                    namespace: namespace,
+                    year: year,
+                    month: month
+                )
+            }
+            return entity
+        } catch {
+            if let namespace,
+               let cached: [DailyLessonCountEntity] = try? await cacheStore.loadMonthlyLessonList(
+                namespace: namespace,
+                year: year,
+                month: month,
+                maxAge: nil
+            ) {
+                return cached
+            }
+            throw error
+        }
     }
     
     public func getConnectedTraineeInfo(trainerId: Int64, traineeId: Int64) async throws -> ConnectedTraineeInfoEntity {
-        let response: GetConnectedTraineeInfoResponseDTO = try await networkService.request(
-            TrainerTargetType.getConnectedTraineeInfo(trainerId: trainerId, traineeId: traineeId),
-            decodingType: GetConnectedTraineeInfoResponseDTO.self
-        )
-        return response.toEntity()
+        let namespace: String? = cacheNamespace
+
+        if let namespace,
+           let cached: ConnectedTraineeInfoEntity = try? await cacheStore.loadConnectedTraineeInfo(
+            namespace: namespace,
+            trainerId: trainerId,
+            traineeId: traineeId,
+            maxAge: cacheFreshTimeInterval
+        ) {
+            return cached
+        }
+
+        do {
+            let response: GetConnectedTraineeInfoResponseDTO = try await networkService.request(
+                TrainerTargetType.getConnectedTraineeInfo(trainerId: trainerId, traineeId: traineeId),
+                decodingType: GetConnectedTraineeInfoResponseDTO.self
+            )
+            let entity: ConnectedTraineeInfoEntity = response.toEntity()
+            if let namespace {
+                try? await cacheStore.saveConnectedTraineeInfo(
+                    entity,
+                    namespace: namespace,
+                    trainerId: trainerId,
+                    traineeId: traineeId
+                )
+            }
+            return entity
+        } catch {
+            if let namespace,
+               let cached: ConnectedTraineeInfoEntity = try? await cacheStore.loadConnectedTraineeInfo(
+                namespace: namespace,
+                trainerId: trainerId,
+                traineeId: traineeId,
+                maxAge: nil
+            ) {
+                return cached
+            }
+            throw error
+        }
     }
     
     public func getActiveTraineesList() async throws -> GetActiveTraineesListResEntity {
-        let response: GetActiveTraineesListResDTO = try await networkService.request(
-            TrainerTargetType.getActiveTraineesList,
-            decodingType: GetActiveTraineesListResDTO.self
-        )
-        return response.toEntity()
+        let namespace: String? = cacheNamespace
+
+        if let namespace,
+           let cached: GetActiveTraineesListResEntity = try? await cacheStore.loadActiveTraineesList(
+            namespace: namespace,
+            maxAge: cacheFreshTimeInterval
+        ) {
+            return cached
+        }
+
+        do {
+            let response: GetActiveTraineesListResDTO = try await networkService.request(
+                TrainerTargetType.getActiveTraineesList,
+                decodingType: GetActiveTraineesListResDTO.self
+            )
+            let entity: GetActiveTraineesListResEntity = response.toEntity()
+            if let namespace {
+                try? await cacheStore.saveActiveTraineesList(entity, namespace: namespace)
+            }
+            return entity
+        } catch {
+            if let namespace,
+               let cached: GetActiveTraineesListResEntity = try? await cacheStore.loadActiveTraineesList(
+                namespace: namespace,
+                maxAge: nil
+            ) {
+                return cached
+            }
+            throw error
+        }
     }
     
     public func postLesson(_ entity: PostLessonEntity) async throws {
@@ -85,6 +224,9 @@ public struct TrainerRepositoryImpl: TrainerRepository {
             TrainerTargetType.postLesson(entity: entity),
             decodingType: EmptyResponse.self
         )
+        if let namespace: String = cacheNamespace {
+            try? await cacheStore.clear(namespace: namespace)
+        }
     }
     
     public func putCompleteLesson(lessonId: Int) async throws {
@@ -92,5 +234,18 @@ public struct TrainerRepositoryImpl: TrainerRepository {
             TrainerTargetType.putCompleteLesson(lessonId: lessonId),
             decodingType: EmptyResponse.self
         )
+        if let namespace: String = cacheNamespace {
+            try? await cacheStore.clear(namespace: namespace)
+        }
+    }
+}
+
+private extension TrainerRepositoryImpl {
+    var cacheNamespace: String? {
+        guard let sessionId: String = try? sessionTokenClient.readSessionId(),
+              !sessionId.isEmpty else {
+            return nil
+        }
+        return sessionId
     }
 }
