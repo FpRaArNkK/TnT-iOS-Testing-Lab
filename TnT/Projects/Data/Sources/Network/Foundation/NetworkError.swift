@@ -35,6 +35,22 @@ enum NetworkError: Error {
 
 // MARK: - Read-Only Metadata
 extension NetworkError {
+    var allowsRepositoryStaleFallback: Bool {
+        switch self {
+        case .timeout, .noInternet, .serverError:
+            return true
+        case .clientError,
+             .badRequest,
+             .unauthorized,
+             .forbidden,
+             .notFound,
+             .conflict,
+             .decodingError,
+             .unknown:
+            return false
+        }
+    }
+
     var kind: String {
         switch self {
         case .clientError:
@@ -98,6 +114,25 @@ extension NetworkError {
             return message
         case .timeout, .noInternet:
             return nil
+        }
+    }
+}
+
+extension Error {
+    var allowsRepositoryStaleFallback: Bool {
+        if let networkError: NetworkError = self as? NetworkError {
+            return networkError.allowsRepositoryStaleFallback
+        }
+
+        guard let urlError: URLError = URLError.resolve(from: self) else {
+            return false
+        }
+
+        switch urlError.code {
+        case .timedOut, .notConnectedToInternet, .networkConnectionLost:
+            return true
+        default:
+            return false
         }
     }
 }
