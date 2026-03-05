@@ -38,15 +38,24 @@ actor TrainerDomainCacheStore: TrainerDomainCacheStoring {
     private let baseDirectory: URL
     private let encoder: JSONEncoder
     private let decoder: JSONDecoder
+    private let maxEntryCount: Int
+    private let maxSnapshotAge: TimeInterval
+    private let now: @Sendable () -> Date
 
     init(
         fileManager: FileManager = .default,
-        baseDirectory: URL? = nil
+        baseDirectory: URL? = nil,
+        maxEntryCount: Int = 64,
+        maxSnapshotAge: TimeInterval = 60 * 60 * 24,
+        now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.fileManager = fileManager
         self.baseDirectory = baseDirectory
             ?? fileManager.urls(for: .cachesDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
+        self.maxEntryCount = maxEntryCount
+        self.maxSnapshotAge = maxSnapshotAge
+        self.now = now
 
         let encoder: JSONEncoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
@@ -77,7 +86,7 @@ actor TrainerDomainCacheStore: TrainerDomainCacheStoring {
         month: Int
     ) async throws {
         try saveSnapshot(
-            CachedMonthlyLessonListSnapshot(savedAt: Date(), lessons: lessons),
+            CachedMonthlyLessonListSnapshot(savedAt: now(), lessons: lessons),
             key: .monthlyLessonList(namespace: namespace, year: year, month: month)
         )
     }
@@ -100,7 +109,7 @@ actor TrainerDomainCacheStore: TrainerDomainCacheStoring {
         date: String
     ) async throws {
         try saveSnapshot(
-            CachedDateSessionListSnapshot(savedAt: Date(), entity: entity),
+            CachedDateSessionListSnapshot(savedAt: now(), entity: entity),
             key: .dateSessionList(namespace: namespace, date: date)
         )
     }
@@ -121,7 +130,7 @@ actor TrainerDomainCacheStore: TrainerDomainCacheStoring {
         namespace: String
     ) async throws {
         try saveSnapshot(
-            CachedActiveTraineesListSnapshot(savedAt: Date(), entity: entity),
+            CachedActiveTraineesListSnapshot(savedAt: now(), entity: entity),
             key: .activeTraineesList(namespace: namespace)
         )
     }
@@ -146,7 +155,7 @@ actor TrainerDomainCacheStore: TrainerDomainCacheStoring {
         traineeId: Int64
     ) async throws {
         try saveSnapshot(
-            CachedConnectedTraineeInfoSnapshot(savedAt: Date(), entity: entity),
+            CachedConnectedTraineeInfoSnapshot(savedAt: now(), entity: entity),
             key: .connectedTraineeInfo(namespace: namespace, trainerId: trainerId, traineeId: traineeId)
         )
     }
@@ -182,7 +191,7 @@ private extension TrainerDomainCacheStore {
 
         let data: Data = try Data(contentsOf: fileURL)
         let snapshot: T = try decoder.decode(T.self, from: data)
-        guard snapshot.isFresh(maxAge: maxAge) else { return nil }
+        guard snapshot.isFresh(maxAge: maxAge, now: now()) else { return nil }
         return snapshot
     }
 
@@ -197,10 +206,49 @@ private extension TrainerDomainCacheStore {
 
         let data: Data = try encoder.encode(snapshot)
         try data.write(to: fileURL(for: key), options: .atomic)
+        try cleanup(namespace: key.namespace)
     }
 
     func fileURL(for key: TrainerDomainCacheKey) -> URL {
         cacheDirectory.appendingPathComponent(key.fileName)
+    }
+
+    func cleanup(namespace: String) throws {
+        let directory: URL = cacheDirectory
+        guard fileManager.fileExists(atPath: directory.path) else { return }
+
+        let prefix: String = "\(safeComponent(namespace))__"
+        let fileURLs: [URL] = try fileManager.contentsOfDirectory(
+            at: directory,
+            includingPropertiesForKeys: nil
+        )
+
+        var candidates: [(url: URL, savedAt: Date)] = []
+        for fileURL in fileURLs where fileURL.lastPathComponent.hasPrefix(prefix) {
+            guard let data: Data = try? Data(contentsOf: fileURL),
+                  let metadata: CachedSnapshotMetadata = try? decoder.decode(CachedSnapshotMetadata.self, from: data) else {
+                try fileManager.removeItem(at: fileURL)
+                continue
+            }
+
+            guard now().timeIntervalSince(metadata.savedAt) <= maxSnapshotAge else {
+                try fileManager.removeItem(at: fileURL)
+                continue
+            }
+
+            candidates.append((fileURL, metadata.savedAt))
+        }
+
+        let allowedEntryCount: Int = max(0, maxEntryCount)
+        guard candidates.count > allowedEntryCount else { return }
+
+        let expiredByCapacity: [(url: URL, savedAt: Date)] = Array(candidates
+            .sorted { $0.savedAt < $1.savedAt }
+            .prefix(candidates.count - allowedEntryCount))
+
+        for candidate in expiredByCapacity {
+            try fileManager.removeItem(at: candidate.url)
+        }
     }
 }
 
@@ -209,6 +257,16 @@ private enum TrainerDomainCacheKey {
     case dateSessionList(namespace: String, date: String)
     case activeTraineesList(namespace: String)
     case connectedTraineeInfo(namespace: String, trainerId: Int64, traineeId: Int64)
+
+    var namespace: String {
+        switch self {
+        case .monthlyLessonList(let namespace, _, _),
+             .dateSessionList(let namespace, _),
+             .activeTraineesList(let namespace),
+             .connectedTraineeInfo(let namespace, _, _):
+            return namespace
+        }
+    }
 
     var fileName: String {
         switch self {
@@ -257,10 +315,14 @@ private protocol TrainerCacheSnapshot: Codable {
 }
 
 private extension TrainerCacheSnapshot {
-    func isFresh(maxAge: TimeInterval?) -> Bool {
+    func isFresh(maxAge: TimeInterval?, now: Date) -> Bool {
         guard let maxAge else { return true }
-        return Date().timeIntervalSince(savedAt) <= maxAge
+        return now.timeIntervalSince(savedAt) <= maxAge
     }
+}
+
+private struct CachedSnapshotMetadata: Decodable {
+    let savedAt: Date
 }
 
 private struct CachedMonthlyLessonListSnapshot: TrainerCacheSnapshot {
