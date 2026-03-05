@@ -24,6 +24,25 @@ final class AuthTokenInterceptorTests: XCTestCase {
         XCTAssertNil(adaptedRequest.value(forHTTPHeaderField: "Authorization"))
     }
 
+    func test_adapt_rethrowsSessionReadError_whenSessionIdReadFails() async throws {
+        let expectedError: NSError = NSError(domain: "AuthTokenInterceptorTests", code: -1)
+        let interceptor: AuthTokenInterceptor = AuthTokenInterceptor(
+            sessionTokenClient: .init(
+                readSessionId: {
+                    throw expectedError
+                }
+            )
+        )
+        let request: URLRequest = URLRequest(url: try XCTUnwrap(URL(string: "https://example.com")))
+
+        do {
+            _ = try await interceptor.adapt(request: request)
+            XCTFail("Expected session read error to be rethrown")
+        } catch {
+            XCTAssertEqual(error as NSError, expectedError)
+        }
+    }
+
     func test_adapt_addsAuthorizationHeader_whenSessionIdExists() async throws {
         let interceptor: AuthTokenInterceptor = AuthTokenInterceptor(
             sessionTokenClient: .init(
