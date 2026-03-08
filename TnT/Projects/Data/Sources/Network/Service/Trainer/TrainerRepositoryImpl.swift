@@ -18,6 +18,7 @@ public struct TrainerRepositoryImpl: TrainerRepository {
     private let cacheStore: any TrainerDomainCacheStoring
     private let sessionTokenClient: SessionTokenClient
     private let cacheFreshTimeInterval: TimeInterval
+    private let cacheStaleFallbackTimeInterval: TimeInterval
     
     public init() {
         self.init(
@@ -31,12 +32,14 @@ public struct TrainerRepositoryImpl: TrainerRepository {
         networkService: any NetworkServing,
         cacheStore: any TrainerDomainCacheStoring = TrainerDomainCacheStore.live,
         sessionTokenClient: SessionTokenClient = .live,
-        cacheFreshTimeInterval: TimeInterval = 60 * 5
+        cacheFreshTimeInterval: TimeInterval = 60 * 5,
+        cacheStaleFallbackTimeInterval: TimeInterval = 60 * 60 * 24
     ) {
         self.networkService = networkService
         self.cacheStore = cacheStore
         self.sessionTokenClient = sessionTokenClient
         self.cacheFreshTimeInterval = cacheFreshTimeInterval
+        self.cacheStaleFallbackTimeInterval = cacheStaleFallbackTimeInterval
     }
     
     public func getVerifyInvitationCode(code: String) async throws -> InvitationCodeVerificationEntity {
@@ -90,11 +93,13 @@ public struct TrainerRepositoryImpl: TrainerRepository {
             }
             return entity
         } catch {
+            guard error.allowsRepositoryStaleFallback else { throw error }
+
             if let namespace,
                let cached: GetDateSessionListEntity = try? await cacheStore.loadDateSessionList(
                 namespace: namespace,
                 date: date,
-                maxAge: nil
+                maxAge: cacheStaleFallbackTimeInterval
             ) {
                 return cached
             }
@@ -131,12 +136,14 @@ public struct TrainerRepositoryImpl: TrainerRepository {
             }
             return entity
         } catch {
+            guard error.allowsRepositoryStaleFallback else { throw error }
+
             if let namespace,
                let cached: [DailyLessonCountEntity] = try? await cacheStore.loadMonthlyLessonList(
                 namespace: namespace,
                 year: year,
                 month: month,
-                maxAge: nil
+                maxAge: cacheStaleFallbackTimeInterval
             ) {
                 return cached
             }
@@ -173,12 +180,14 @@ public struct TrainerRepositoryImpl: TrainerRepository {
             }
             return entity
         } catch {
+            guard error.allowsRepositoryStaleFallback else { throw error }
+
             if let namespace,
                let cached: ConnectedTraineeInfoEntity = try? await cacheStore.loadConnectedTraineeInfo(
                 namespace: namespace,
                 trainerId: trainerId,
                 traineeId: traineeId,
-                maxAge: nil
+                maxAge: cacheStaleFallbackTimeInterval
             ) {
                 return cached
             }
@@ -208,10 +217,12 @@ public struct TrainerRepositoryImpl: TrainerRepository {
             }
             return entity
         } catch {
+            guard error.allowsRepositoryStaleFallback else { throw error }
+
             if let namespace,
                let cached: GetActiveTraineesListResEntity = try? await cacheStore.loadActiveTraineesList(
                 namespace: namespace,
-                maxAge: nil
+                maxAge: cacheStaleFallbackTimeInterval
             ) {
                 return cached
             }
@@ -225,7 +236,7 @@ public struct TrainerRepositoryImpl: TrainerRepository {
             decodingType: EmptyResponse.self
         )
         if let namespace: String = cacheNamespace {
-            try? await cacheStore.clear(namespace: namespace)
+            try await cacheStore.clear(namespace: namespace)
         }
     }
     
@@ -235,7 +246,7 @@ public struct TrainerRepositoryImpl: TrainerRepository {
             decodingType: EmptyResponse.self
         )
         if let namespace: String = cacheNamespace {
-            try? await cacheStore.clear(namespace: namespace)
+            try await cacheStore.clear(namespace: namespace)
         }
     }
 }

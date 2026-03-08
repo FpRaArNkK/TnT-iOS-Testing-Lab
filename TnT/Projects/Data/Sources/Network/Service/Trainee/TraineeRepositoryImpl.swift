@@ -33,6 +33,7 @@ public struct TraineeRepositoryImpl: TraineeRepository {
     private let cacheStore: any TraineeDomainCacheStoring
     private let sessionTokenClient: SessionTokenClient
     private let cacheFreshTimeInterval: TimeInterval
+    private let cacheStaleFallbackTimeInterval: TimeInterval
     
     public init() {
         self.init(
@@ -46,12 +47,14 @@ public struct TraineeRepositoryImpl: TraineeRepository {
         networkService: any NetworkServing,
         cacheStore: any TraineeDomainCacheStoring = TraineeDomainCacheStore.live,
         sessionTokenClient: SessionTokenClient = .live,
-        cacheFreshTimeInterval: TimeInterval = 60 * 5
+        cacheFreshTimeInterval: TimeInterval = 60 * 5,
+        cacheStaleFallbackTimeInterval: TimeInterval = 60 * 60 * 24
     ) {
         self.networkService = networkService
         self.cacheStore = cacheStore
         self.sessionTokenClient = sessionTokenClient
         self.cacheFreshTimeInterval = cacheFreshTimeInterval
+        self.cacheStaleFallbackTimeInterval = cacheStaleFallbackTimeInterval
     }
     
     public func postConnectTrainer(_ entity: PostConnectTrainerEntity) async throws -> ConnectionInfoEntity {
@@ -68,7 +71,7 @@ public struct TraineeRepositoryImpl: TraineeRepository {
             decodingType: EmptyResponse.self
         )
         if let namespace: String = cacheNamespace {
-            try? await cacheStore.clear(namespace: namespace)
+            try await cacheStore.clear(namespace: namespace)
         }
     }
     
@@ -101,12 +104,14 @@ public struct TraineeRepositoryImpl: TraineeRepository {
             }
             return dates
         } catch {
+            guard error.allowsRepositoryStaleFallback else { throw error }
+
             if let namespace,
                let cached: [Date] = try? await cacheStore.loadActiveDateList(
                 namespace: namespace,
                 startDate: startDate,
                 endDate: endDate,
-                maxAge: nil
+                maxAge: cacheStaleFallbackTimeInterval
             ) {
                 return cached
             }
@@ -141,11 +146,13 @@ public struct TraineeRepositoryImpl: TraineeRepository {
             }
             return entity
         } catch {
+            guard error.allowsRepositoryStaleFallback else { throw error }
+
             if let namespace,
                let cached: TraineeActiveDateDetailEntity = try? await cacheStore.loadActiveDateDetail(
                 namespace: namespace,
                 date: date,
-                maxAge: nil
+                maxAge: cacheStaleFallbackTimeInterval
             ) {
                 return cached
             }
@@ -180,11 +187,13 @@ public struct TraineeRepositoryImpl: TraineeRepository {
             }
             return entity
         } catch {
+            guard error.allowsRepositoryStaleFallback else { throw error }
+
             if let namespace,
                let cached: RecordListItemEntity = try? await cacheStore.loadDietRecordDetail(
                 namespace: namespace,
                 dietId: dietId,
-                maxAge: nil
+                maxAge: cacheStaleFallbackTimeInterval
             ) {
                 return cached
             }
