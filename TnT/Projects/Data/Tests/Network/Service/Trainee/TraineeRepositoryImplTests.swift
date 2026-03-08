@@ -139,6 +139,7 @@ final class FakeTraineeNetworkService: NetworkServing {
     private let activeDateDetailResultData: Data
     private let dietRecordDetailResultData: Data
     private let throwingPaths: Set<String>
+    private let throwingError: Error?
     private(set) var requestedPaths: [String] = []
     private(set) var lastParameters: [String: Any]?
     private(set) var lastJSONBody: [String: Any]?
@@ -174,13 +175,15 @@ final class FakeTraineeNetworkService: NetworkServing {
           "memo": ""
         }
         """.utf8),
-        throwingPaths: Set<String> = []
+        throwingPaths: Set<String> = [],
+        throwingError: Error? = nil
     ) {
         self.activeDateListResultData = activeDateListResultData
         self.connectTrainerResultData = connectTrainerResultData
         self.activeDateDetailResultData = activeDateDetailResultData
         self.dietRecordDetailResultData = dietRecordDetailResultData
         self.throwingPaths = throwingPaths
+        self.throwingError = throwingError
     }
 
     func request<T>(
@@ -210,7 +213,7 @@ final class FakeTraineeNetworkService: NetworkServing {
         }
 
         if throwingPaths.contains(target.path) {
-            throw FakeTraineeNetworkError.requestedFailure
+            throw throwingError ?? FakeTraineeNetworkError.requestedFailure
         }
 
         let decoder: JSONDecoder = JSONDecoder(setting: .defaultSetting)

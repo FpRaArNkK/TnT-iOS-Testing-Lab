@@ -202,7 +202,8 @@ final class TraineeRepositoryCacheTests: XCTestCase {
 
     func test_getActiveDateDetail_returnsStaleCacheWhenNetworkFails() async throws {
         let networkService: FakeTraineeNetworkService = FakeTraineeNetworkService(
-            throwingPaths: ["/calendar/2025-01-17"]
+            throwingPaths: ["/calendar/2025-01-17"],
+            throwingError: NetworkError.timeout
         )
         let cacheStore: FakeTraineeDomainCacheStore = FakeTraineeDomainCacheStore()
         let staleEntity: TraineeActiveDateDetailEntity = .init(
@@ -234,168 +235,177 @@ final class TraineeRepositoryCacheTests: XCTestCase {
         let result: TraineeActiveDateDetailEntity = try await sut.getActiveDateDetail(date: "2025-01-17")
 
         XCTAssertEqual(result.records.first?.title, "오프라인 오트밀")
+        let maxAgeCalls: [TimeInterval?] = await cacheStore.activeDateDetailMaxAgeCalls()
+        XCTAssertEqual(maxAgeCalls, [60 * 5, 60 * 60 * 24])
         XCTAssertEqual(networkService.requestedPaths, ["/calendar/2025-01-17"])
     }
-}
 
-private actor FakeTraineeDomainCacheStore: TraineeDomainCacheStoring {
-    private struct ActiveDateListKey: Hashable {
-        let namespace: String
-        let startDate: String
-        let endDate: String
+    func test_getActiveDateDetail_rethrowsNetworkErrorWhenStaleCacheExceededFallbackWindow() async throws {
+        let networkService: FakeTraineeNetworkService = FakeTraineeNetworkService(
+            throwingPaths: ["/calendar/2025-01-17"],
+            throwingError: NetworkError.timeout
+        )
+        let cacheStore: FakeTraineeDomainCacheStore = FakeTraineeDomainCacheStore()
+        await cacheStore.setActiveDateDetail(
+            .init(date: "2025-01-17", sessionInfo: nil, records: []),
+            namespace: "session-A",
+            date: "2025-01-17",
+            age: 60 * 60 * 48
+        )
+        let sut: TraineeRepositoryImpl = TraineeRepositoryImpl(
+            networkService: networkService,
+            cacheStore: cacheStore,
+            sessionTokenClient: .init(readSessionId: { "session-A" })
+        )
+
+        do {
+            _ = try await sut.getActiveDateDetail(date: "2025-01-17")
+            XCTFail("Expected network error")
+        } catch let error as NetworkError {
+            guard case .timeout = error else {
+                return XCTFail("Expected timeout error, got \(error)")
+            }
+            let maxAgeCalls: [TimeInterval?] = await cacheStore.activeDateDetailMaxAgeCalls()
+            XCTAssertEqual(maxAgeCalls, [60 * 5, 60 * 60 * 24])
+        } catch {
+            XCTFail("Expected NetworkError.timeout, got \(error)")
+        }
     }
 
-    private struct ActiveDateDetailKey: Hashable {
-        let namespace: String
-        let date: String
+    func test_getActiveDateDetail_rethrowsUnauthorizedWithoutStaleFallback() async throws {
+        let networkService: FakeTraineeNetworkService = FakeTraineeNetworkService(
+            throwingPaths: ["/calendar/2025-01-17"],
+            throwingError: NetworkError.unauthorized(message: "expired")
+        )
+        let cacheStore: FakeTraineeDomainCacheStore = FakeTraineeDomainCacheStore()
+        await cacheStore.setActiveDateDetail(
+            .init(date: "2025-01-17", sessionInfo: nil, records: []),
+            namespace: "session-A",
+            date: "2025-01-17",
+            isFresh: false
+        )
+        let sut: TraineeRepositoryImpl = TraineeRepositoryImpl(
+            networkService: networkService,
+            cacheStore: cacheStore,
+            sessionTokenClient: .init(readSessionId: { "session-A" })
+        )
+
+        do {
+            _ = try await sut.getActiveDateDetail(date: "2025-01-17")
+            XCTFail("Expected unauthorized error without stale fallback")
+        } catch let error as NetworkError {
+            guard case .unauthorized = error else {
+                return XCTFail("Expected unauthorized error, got \(error)")
+            }
+            let maxAgeCalls: [TimeInterval?] = await cacheStore.activeDateDetailMaxAgeCalls()
+            XCTAssertEqual(maxAgeCalls, [60 * 5])
+        }
     }
 
-    private struct DietRecordDetailKey: Hashable {
-        let namespace: String
-        let dietId: Int
+    func test_getActiveDateDetail_rethrowsDecodingErrorWithoutStaleFallback() async throws {
+        let networkService: FakeTraineeNetworkService = FakeTraineeNetworkService(
+            throwingPaths: ["/calendar/2025-01-17"],
+            throwingError: NetworkError.decodingError(message: "schema")
+        )
+        let cacheStore: FakeTraineeDomainCacheStore = FakeTraineeDomainCacheStore()
+        await cacheStore.setActiveDateDetail(
+            .init(date: "2025-01-17", sessionInfo: nil, records: []),
+            namespace: "session-A",
+            date: "2025-01-17",
+            isFresh: false
+        )
+        let sut: TraineeRepositoryImpl = TraineeRepositoryImpl(
+            networkService: networkService,
+            cacheStore: cacheStore,
+            sessionTokenClient: .init(readSessionId: { "session-A" })
+        )
+
+        do {
+            _ = try await sut.getActiveDateDetail(date: "2025-01-17")
+            XCTFail("Expected decoding error without stale fallback")
+        } catch let error as NetworkError {
+            guard case .decodingError = error else {
+                return XCTFail("Expected decoding error, got \(error)")
+            }
+            let maxAgeCalls: [TimeInterval?] = await cacheStore.activeDateDetailMaxAgeCalls()
+            XCTAssertEqual(maxAgeCalls, [60 * 5])
+        }
     }
 
-    private struct CachedValue<Value> {
-        let value: Value
-        let isFresh: Bool
+    func test_postTraineeDietRecord_rethrowsCacheClearFailureAfterNetworkSuccess() async throws {
+        let networkService: FakeTraineeNetworkService = FakeTraineeNetworkService()
+        let cacheStore: FakeTraineeDomainCacheStore = FakeTraineeDomainCacheStore()
+        await cacheStore.setClearError(URLError(.cannotWriteToFile))
+        let sut: TraineeRepositoryImpl = TraineeRepositoryImpl(
+            networkService: networkService,
+            cacheStore: cacheStore,
+            sessionTokenClient: .init(readSessionId: { "session-A" })
+        )
+
+        do {
+            try await sut.postTraineeDietRecord(
+                .init(
+                    date: "2025-01-17T08:30:00Z",
+                    dietType: "breakfast",
+                    memo: "오트밀"
+                ),
+                imgData: nil
+            )
+            XCTFail("Expected cache clear failure")
+        } catch let error as URLError {
+            XCTAssertEqual(error.code, .cannotWriteToFile)
+            XCTAssertEqual(networkService.requestedPaths, ["/diets"])
+            let clearedNamespaces: [String] = await cacheStore.clearedNamespaces
+            XCTAssertEqual(clearedNamespaces, ["session-A"])
+        } catch {
+            XCTFail("Expected URLError, got \(error)")
+        }
     }
 
-    private var activeDateLists: [ActiveDateListKey: CachedValue<[Date]>] = [:]
-    private var activeDateDetails: [ActiveDateDetailKey: CachedValue<TraineeActiveDateDetailEntity>] = [:]
-    private var dietRecordDetails: [DietRecordDetailKey: CachedValue<RecordListItemEntity>] = [:]
-    private(set) var clearedNamespaces: [String] = []
+    func test_domainCacheStore_prunesExpiredSnapshotsOnSave() async throws {
+        let baseDirectory: URL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("TraineeDomainCacheStoreTests-\(UUID().uuidString)", isDirectory: true)
+        addTeardownBlock {
+            try? FileManager.default.removeItem(at: baseDirectory)
+        }
+        let dateProvider: TraineeCacheDateProvider = TraineeCacheDateProvider(
+            Date(timeIntervalSince1970: 1_700_000_000)
+        )
+        let sut: TraineeDomainCacheStore = TraineeDomainCacheStore(
+            baseDirectory: baseDirectory,
+            maxSnapshotAge: 60,
+            now: { dateProvider.now() }
+        )
+        let oldDate: Date = try XCTUnwrap("2026-07-07".toDate(format: .yyyyMMdd))
+        let newDate: Date = try XCTUnwrap("2026-07-08".toDate(format: .yyyyMMdd))
 
-    func loadActiveDateList(
-        namespace: String,
-        startDate: String,
-        endDate: String,
-        maxAge: TimeInterval?
-    ) async throws -> [Date]? {
-        let cached: CachedValue<[Date]>? = activeDateLists[
-            .init(namespace: namespace, startDate: startDate, endDate: endDate)
-        ]
-        return cachedValue(cached, maxAge: maxAge)
-    }
+        try await sut.saveActiveDateList(
+            [oldDate],
+            namespace: "session-A",
+            startDate: "2026-07-01",
+            endDate: "2026-07-31"
+        )
+        dateProvider.current = dateProvider.current.addingTimeInterval(120)
+        try await sut.saveActiveDateList(
+            [newDate],
+            namespace: "session-A",
+            startDate: "2026-08-01",
+            endDate: "2026-08-31"
+        )
 
-    func saveActiveDateList(
-        _ dates: [Date],
-        namespace: String,
-        startDate: String,
-        endDate: String
-    ) async throws {
-        activeDateLists[
-            .init(namespace: namespace, startDate: startDate, endDate: endDate)
-        ] = .init(value: dates, isFresh: true)
-    }
-
-    func loadActiveDateDetail(
-        namespace: String,
-        date: String,
-        maxAge: TimeInterval?
-    ) async throws -> TraineeActiveDateDetailEntity? {
-        let cached: CachedValue<TraineeActiveDateDetailEntity>? = activeDateDetails[
-            .init(namespace: namespace, date: date)
-        ]
-        return cachedValue(cached, maxAge: maxAge)
-    }
-
-    func saveActiveDateDetail(
-        _ entity: TraineeActiveDateDetailEntity,
-        namespace: String,
-        date: String
-    ) async throws {
-        activeDateDetails[
-            .init(namespace: namespace, date: date)
-        ] = .init(value: entity, isFresh: true)
-    }
-
-    func loadDietRecordDetail(
-        namespace: String,
-        dietId: Int,
-        maxAge: TimeInterval?
-    ) async throws -> RecordListItemEntity? {
-        let cached: CachedValue<RecordListItemEntity>? = dietRecordDetails[
-            .init(namespace: namespace, dietId: dietId)
-        ]
-        return cachedValue(cached, maxAge: maxAge)
-    }
-
-    func saveDietRecordDetail(
-        _ entity: RecordListItemEntity,
-        namespace: String,
-        dietId: Int
-    ) async throws {
-        dietRecordDetails[
-            .init(namespace: namespace, dietId: dietId)
-        ] = .init(value: entity, isFresh: true)
-    }
-
-    func clear(namespace: String) async throws {
-        clearedNamespaces.append(namespace)
-        activeDateLists = activeDateLists.filter { $0.key.namespace != namespace }
-        activeDateDetails = activeDateDetails.filter { $0.key.namespace != namespace }
-        dietRecordDetails = dietRecordDetails.filter { $0.key.namespace != namespace }
-    }
-
-    func setActiveDateList(
-        _ dates: [Date],
-        namespace: String,
-        startDate: String,
-        endDate: String,
-        isFresh: Bool
-    ) {
-        activeDateLists[
-            .init(namespace: namespace, startDate: startDate, endDate: endDate)
-        ] = .init(value: dates, isFresh: isFresh)
-    }
-
-    func setActiveDateDetail(
-        _ entity: TraineeActiveDateDetailEntity,
-        namespace: String,
-        date: String,
-        isFresh: Bool
-    ) {
-        activeDateDetails[
-            .init(namespace: namespace, date: date)
-        ] = .init(value: entity, isFresh: isFresh)
-    }
-
-    func activeDateList(
-        namespace: String,
-        startDate: String,
-        endDate: String
-    ) -> [Date]? {
-        activeDateLists[
-            .init(namespace: namespace, startDate: startDate, endDate: endDate)
-        ]?.value
-    }
-
-    func activeDateDetail(
-        namespace: String,
-        date: String
-    ) -> TraineeActiveDateDetailEntity? {
-        activeDateDetails[
-            .init(namespace: namespace, date: date)
-        ]?.value
-    }
-
-    func setDietRecordDetail(
-        _ entity: RecordListItemEntity,
-        namespace: String,
-        dietId: Int,
-        isFresh: Bool
-    ) {
-        dietRecordDetails[
-            .init(namespace: namespace, dietId: dietId)
-        ] = .init(value: entity, isFresh: isFresh)
-    }
-
-    private func cachedValue<Value>(
-        _ cached: CachedValue<Value>?,
-        maxAge: TimeInterval?
-    ) -> Value? {
-        guard let cached else { return nil }
-        guard maxAge == nil || cached.isFresh else { return nil }
-        return cached.value
+        let expired: [Date]? = try await sut.loadActiveDateList(
+            namespace: "session-A",
+            startDate: "2026-07-01",
+            endDate: "2026-07-31",
+            maxAge: nil
+        )
+        let retained: [Date]? = try await sut.loadActiveDateList(
+            namespace: "session-A",
+            startDate: "2026-08-01",
+            endDate: "2026-08-31",
+            maxAge: nil
+        )
+        XCTAssertNil(expired)
+        XCTAssertEqual(retained?.map { $0.toString(format: .yyyyMMdd) }, ["2026-07-08"])
     }
 }
