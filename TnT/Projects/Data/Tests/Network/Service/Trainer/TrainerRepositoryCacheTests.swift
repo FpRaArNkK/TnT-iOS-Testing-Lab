@@ -70,7 +70,30 @@ final class TrainerRepositoryCacheTests: XCTestCase {
         let result: [DailyLessonCountEntity] = try await sut.getMonthlyLessonList(year: 2026, month: 7)
 
         XCTAssertEqual(result.first?.count, 3)
+        let maxAgeCalls: [TimeInterval?] = await cacheStore.monthlyLessonMaxAgeCalls()
+        XCTAssertEqual(maxAgeCalls, [60 * 5, 60 * 60 * 24])
         XCTAssertEqual(networkService.requestedPaths, ["/lessons/calendar"])
+    }
+
+    func test_getMonthlyLessonList_rethrowsNetworkErrorWhenStaleCacheExceededFallbackWindow() async throws {
+        let cacheStore: FakeTrainerDomainCacheStore = FakeTrainerDomainCacheStore()
+        await cacheStore.setMonthlyLessons(
+            [.init(date: try XCTUnwrap("2026-07-07".toDate(format: .yyyyMMdd)), count: 3)],
+            age: 60 * 60 * 48
+        )
+        let networkService: CacheFakeTrainerNetworkService = CacheFakeTrainerNetworkService(error: URLError(.timedOut))
+        let sut: TrainerRepositoryImpl = makeSUT(networkService: networkService, cacheStore: cacheStore)
+
+        do {
+            _ = try await sut.getMonthlyLessonList(year: 2026, month: 7)
+            XCTFail("Expected network error")
+        } catch let error as URLError {
+            XCTAssertEqual(error.code, .timedOut)
+            let maxAgeCalls: [TimeInterval?] = await cacheStore.monthlyLessonMaxAgeCalls()
+            XCTAssertEqual(maxAgeCalls, [60 * 5, 60 * 60 * 24])
+        } catch {
+            XCTFail("Expected URLError, got \(error)")
+        }
     }
 
     func test_getMonthlyLessonList_bypassesCacheWhenSessionNamespaceIsUnavailable() async throws {
@@ -106,6 +129,50 @@ final class TrainerRepositoryCacheTests: XCTestCase {
             XCTAssertEqual(networkService.requestedPaths, ["/lessons/calendar"])
         } catch {
             XCTFail("Expected URLError, got \(error)")
+        }
+    }
+
+    func test_getMonthlyLessonList_rethrowsUnauthorizedWithoutStaleFallback() async throws {
+        let cacheStore: FakeTrainerDomainCacheStore = FakeTrainerDomainCacheStore()
+        await cacheStore.setStaleMonthlyLessons([
+            .init(date: try XCTUnwrap("2026-07-07".toDate(format: .yyyyMMdd)), count: 3)
+        ])
+        let networkService: CacheFakeTrainerNetworkService = CacheFakeTrainerNetworkService(
+            error: NetworkError.unauthorized(message: "expired")
+        )
+        let sut: TrainerRepositoryImpl = makeSUT(networkService: networkService, cacheStore: cacheStore)
+
+        do {
+            _ = try await sut.getMonthlyLessonList(year: 2026, month: 7)
+            XCTFail("Expected unauthorized error without stale fallback")
+        } catch let error as NetworkError {
+            guard case .unauthorized = error else {
+                return XCTFail("Expected unauthorized error, got \(error)")
+            }
+            let maxAgeCalls: [TimeInterval?] = await cacheStore.monthlyLessonMaxAgeCalls()
+            XCTAssertEqual(maxAgeCalls, [60 * 5])
+        }
+    }
+
+    func test_getMonthlyLessonList_rethrowsDecodingErrorWithoutStaleFallback() async throws {
+        let cacheStore: FakeTrainerDomainCacheStore = FakeTrainerDomainCacheStore()
+        await cacheStore.setStaleMonthlyLessons([
+            .init(date: try XCTUnwrap("2026-07-07".toDate(format: .yyyyMMdd)), count: 3)
+        ])
+        let networkService: CacheFakeTrainerNetworkService = CacheFakeTrainerNetworkService(
+            error: NetworkError.decodingError(message: "schema")
+        )
+        let sut: TrainerRepositoryImpl = makeSUT(networkService: networkService, cacheStore: cacheStore)
+
+        do {
+            _ = try await sut.getMonthlyLessonList(year: 2026, month: 7)
+            XCTFail("Expected decoding error without stale fallback")
+        } catch let error as NetworkError {
+            guard case .decodingError = error else {
+                return XCTFail("Expected decoding error, got \(error)")
+            }
+            let maxAgeCalls: [TimeInterval?] = await cacheStore.monthlyLessonMaxAgeCalls()
+            XCTAssertEqual(maxAgeCalls, [60 * 5])
         }
     }
 
@@ -192,6 +259,72 @@ final class TrainerRepositoryCacheTests: XCTestCase {
 
         XCTAssertEqual(clearCalls, ["session-A", "session-A"])
     }
+
+    func test_postLesson_rethrowsCacheClearFailureAfterNetworkSuccess() async throws {
+        let cacheStore: FakeTrainerDomainCacheStore = FakeTrainerDomainCacheStore()
+        await cacheStore.setClearError(URLError(.cannotWriteToFile))
+        let networkService: CacheFakeTrainerNetworkService = CacheFakeTrainerNetworkService()
+        let sut: TrainerRepositoryImpl = makeSUT(networkService: networkService, cacheStore: cacheStore)
+
+        do {
+            try await sut.postLesson(.init(start: "2026-07-07T09:00:00Z", end: "2026-07-07T10:00:00Z", traineeId: 1))
+            XCTFail("Expected cache clear failure")
+        } catch let error as URLError {
+            XCTAssertEqual(error.code, .cannotWriteToFile)
+            XCTAssertEqual(networkService.requestedPaths, ["lessons"])
+            let clearCalls: [String] = await cacheStore.clearCalls()
+            XCTAssertEqual(clearCalls, ["session-A"])
+        } catch {
+            XCTFail("Expected URLError, got \(error)")
+        }
+    }
+
+    func test_domainCacheStore_prunesOldestSnapshotWhenNamespaceCapacityIsExceeded() async throws {
+        let baseDirectory: URL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("TrainerDomainCacheStoreTests-\(UUID().uuidString)", isDirectory: true)
+        addTeardownBlock {
+            try? FileManager.default.removeItem(at: baseDirectory)
+        }
+        let dateProvider: MutableDateProvider = MutableDateProvider(
+            Date(timeIntervalSince1970: 1_700_000_000)
+        )
+        let sut: TrainerDomainCacheStore = TrainerDomainCacheStore(
+            baseDirectory: baseDirectory,
+            maxEntryCount: 1,
+            now: { dateProvider.now() }
+        )
+        let julyDate: Date = try XCTUnwrap("2026-07-07".toDate(format: .yyyyMMdd))
+        let augustDate: Date = try XCTUnwrap("2026-08-07".toDate(format: .yyyyMMdd))
+
+        try await sut.saveMonthlyLessonList(
+            [.init(date: julyDate, count: 1)],
+            namespace: "session-A",
+            year: 2026,
+            month: 7
+        )
+        dateProvider.current = dateProvider.current.addingTimeInterval(1)
+        try await sut.saveMonthlyLessonList(
+            [.init(date: augustDate, count: 2)],
+            namespace: "session-A",
+            year: 2026,
+            month: 8
+        )
+
+        let expired: [DailyLessonCountEntity]? = try await sut.loadMonthlyLessonList(
+            namespace: "session-A",
+            year: 2026,
+            month: 7,
+            maxAge: nil
+        )
+        let retained: [DailyLessonCountEntity]? = try await sut.loadMonthlyLessonList(
+            namespace: "session-A",
+            year: 2026,
+            month: 8,
+            maxAge: nil
+        )
+        XCTAssertNil(expired)
+        XCTAssertEqual(retained?.first?.count, 2)
+    }
 }
 
 private extension TrainerRepositoryCacheTests {
@@ -210,24 +343,34 @@ private extension TrainerRepositoryCacheTests {
 }
 
 private actor FakeTrainerDomainCacheStore: TrainerDomainCacheStoring {
-    private var monthlyLessons: [DailyLessonCountEntity]?
-    private var staleMonthlyLessons: [DailyLessonCountEntity]?
-    private var dateSessionList: GetDateSessionListEntity?
-    private var activeTrainees: GetActiveTraineesListResEntity?
-    private var connectedTraineeInfo: ConnectedTraineeInfoEntity?
+    private struct CachedValue<Value> {
+        let value: Value
+        let age: TimeInterval
+    }
+
+    private var monthlyLessons: CachedValue<[DailyLessonCountEntity]>?
+    private var dateSessionList: CachedValue<GetDateSessionListEntity>?
+    private var activeTrainees: CachedValue<GetActiveTraineesListResEntity>?
+    private var connectedTraineeInfo: CachedValue<ConnectedTraineeInfoEntity>?
     private var namespace: String?
     private var clearedNamespaces: [String] = []
+    private var monthlyLessonMaxAges: [TimeInterval?] = []
+    private var clearError: Error?
 
     func setMonthlyLessons(_ lessons: [DailyLessonCountEntity]) {
-        monthlyLessons = lessons
+        setMonthlyLessons(lessons, age: 0)
+    }
+
+    func setMonthlyLessons(_ lessons: [DailyLessonCountEntity], age: TimeInterval) {
+        monthlyLessons = .init(value: lessons, age: age)
     }
 
     func setStaleMonthlyLessons(_ lessons: [DailyLessonCountEntity]) {
-        staleMonthlyLessons = lessons
+        monthlyLessons = .init(value: lessons, age: 60 * 10)
     }
 
     func setActiveTrainees(_ entity: GetActiveTraineesListResEntity) {
-        activeTrainees = entity
+        activeTrainees = .init(value: entity, age: 0)
     }
 
     func lastNamespace() -> String? {
@@ -238,37 +381,43 @@ private actor FakeTrainerDomainCacheStore: TrainerDomainCacheStoring {
         clearedNamespaces
     }
 
+    func monthlyLessonMaxAgeCalls() -> [TimeInterval?] {
+        monthlyLessonMaxAges
+    }
+
+    func setClearError(_ error: Error) {
+        clearError = error
+    }
+
     func loadMonthlyLessonList(namespace: String, year: Int, month: Int, maxAge: TimeInterval?) async throws -> [DailyLessonCountEntity]? {
         self.namespace = namespace
-        if maxAge == nil {
-            return staleMonthlyLessons ?? monthlyLessons
-        }
-        return monthlyLessons
+        monthlyLessonMaxAges.append(maxAge)
+        return cachedValue(monthlyLessons, maxAge: maxAge)
     }
 
     func saveMonthlyLessonList(_ lessons: [DailyLessonCountEntity], namespace: String, year: Int, month: Int) async throws {
         self.namespace = namespace
-        monthlyLessons = lessons
+        monthlyLessons = .init(value: lessons, age: 0)
     }
 
     func loadDateSessionList(namespace: String, date: String, maxAge: TimeInterval?) async throws -> GetDateSessionListEntity? {
         self.namespace = namespace
-        return dateSessionList
+        return cachedValue(dateSessionList, maxAge: maxAge)
     }
 
     func saveDateSessionList(_ entity: GetDateSessionListEntity, namespace: String, date: String) async throws {
         self.namespace = namespace
-        dateSessionList = entity
+        dateSessionList = .init(value: entity, age: 0)
     }
 
     func loadActiveTraineesList(namespace: String, maxAge: TimeInterval?) async throws -> GetActiveTraineesListResEntity? {
         self.namespace = namespace
-        return activeTrainees
+        return cachedValue(activeTrainees, maxAge: maxAge)
     }
 
     func saveActiveTraineesList(_ entity: GetActiveTraineesListResEntity, namespace: String) async throws {
         self.namespace = namespace
-        activeTrainees = entity
+        activeTrainees = .init(value: entity, age: 0)
     }
 
     func loadConnectedTraineeInfo(
@@ -278,7 +427,7 @@ private actor FakeTrainerDomainCacheStore: TrainerDomainCacheStoring {
         maxAge: TimeInterval?
     ) async throws -> ConnectedTraineeInfoEntity? {
         self.namespace = namespace
-        return connectedTraineeInfo
+        return cachedValue(connectedTraineeInfo, maxAge: maxAge)
     }
 
     func saveConnectedTraineeInfo(
@@ -288,11 +437,39 @@ private actor FakeTrainerDomainCacheStore: TrainerDomainCacheStoring {
         traineeId: Int64
     ) async throws {
         self.namespace = namespace
-        connectedTraineeInfo = entity
+        connectedTraineeInfo = .init(value: entity, age: 0)
     }
 
     func clear(namespace: String) async throws {
         clearedNamespaces.append(namespace)
+        if let clearError {
+            throw clearError
+        }
+        monthlyLessons = nil
+        dateSessionList = nil
+        activeTrainees = nil
+        connectedTraineeInfo = nil
+    }
+
+    private func cachedValue<Value>(
+        _ cached: CachedValue<Value>?,
+        maxAge: TimeInterval?
+    ) -> Value? {
+        guard let cached else { return nil }
+        if let maxAge, cached.age > maxAge { return nil }
+        return cached.value
+    }
+}
+
+private final class MutableDateProvider: @unchecked Sendable {
+    var current: Date
+
+    init(_ current: Date) {
+        self.current = current
+    }
+
+    func now() -> Date {
+        current
     }
 }
 
