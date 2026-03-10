@@ -14,13 +14,31 @@ import Domain
 /// 사용자 관련 네트워크 요청을 처리하는 UserRepository 구현체
 public struct UserRepositoryImpl: UserRepository {
     private let networkService: any NetworkServing
+    private let cacheStore: any UserDomainCacheStoring
+    private let sessionTokenClient: SessionTokenClient
+    private let cacheFreshTimeInterval: TimeInterval
+    private let cacheStaleFallbackTimeInterval: TimeInterval
     
     public init() {
-        self.networkService = NetworkService.shared
+        self.init(
+            networkService: NetworkService.shared,
+            cacheStore: UserDomainCacheStore.live,
+            sessionTokenClient: .live
+        )
     }
 
-    init(networkService: any NetworkServing) {
+    init(
+        networkService: any NetworkServing,
+        cacheStore: any UserDomainCacheStoring = UserDomainCacheStore.live,
+        sessionTokenClient: SessionTokenClient = .live,
+        cacheFreshTimeInterval: TimeInterval = 60 * 5,
+        cacheStaleFallbackTimeInterval: TimeInterval = 60 * 60 * 24
+    ) {
         self.networkService = networkService
+        self.cacheStore = cacheStore
+        self.sessionTokenClient = sessionTokenClient
+        self.cacheFreshTimeInterval = cacheFreshTimeInterval
+        self.cacheStaleFallbackTimeInterval = cacheStaleFallbackTimeInterval
     }
     
     /// 로그인 세션 유효 체크 요청을 수행
@@ -72,6 +90,9 @@ public struct UserRepositoryImpl: UserRepository {
             UserTargetType.postLogout,
             decodingType: EmptyResponse.self
         )
+        if let namespace: String = cacheNamespace {
+            try await cacheStore.clear(namespace: namespace)
+        }
     }
     
     /// 회원탈퇴 요청을 수행
@@ -80,15 +101,45 @@ public struct UserRepositoryImpl: UserRepository {
             UserTargetType.postWithdrawal,
             decodingType: EmptyResponse.self
         )
+        if let namespace: String = cacheNamespace {
+            try await cacheStore.clear(namespace: namespace)
+        }
     }
     
     /// 마이페이지 요청을 수행
     public func getMyPageInfo() async throws -> UserMyPageEntity {
-        let response: GetMyPageInfoResDTO = try await networkService.request(
-            UserTargetType.getMyPageInfo,
-            decodingType: GetMyPageInfoResDTO.self
-        )
-        return response.toEntity()
+        let namespace: String? = cacheNamespace
+
+        if let namespace,
+           let cached: UserMyPageEntity = try? await cacheStore.loadMyPageInfo(
+            namespace: namespace,
+            maxAge: cacheFreshTimeInterval
+        ) {
+            return cached
+        }
+
+        do {
+            let response: GetMyPageInfoResDTO = try await networkService.request(
+                UserTargetType.getMyPageInfo,
+                decodingType: GetMyPageInfoResDTO.self
+            )
+            let entity: UserMyPageEntity = response.toEntity()
+            if let namespace {
+                try? await cacheStore.saveMyPageInfo(entity, namespace: namespace)
+            }
+            return entity
+        } catch {
+            guard error.allowsRepositoryStaleFallback else { throw error }
+
+            if let namespace,
+               let cached: UserMyPageEntity = try? await cacheStore.loadMyPageInfo(
+                namespace: namespace,
+                maxAge: cacheStaleFallbackTimeInterval
+            ) {
+                return cached
+            }
+            throw error
+        }
     }
     
     ///  내 정보 수정 요청을 수행
@@ -97,5 +148,18 @@ public struct UserRepositoryImpl: UserRepository {
             UserTargetType.putMyInfo(entity: entity),
             decodingType: EmptyResponse.self
         )
+        if let namespace: String = cacheNamespace {
+            try await cacheStore.clear(namespace: namespace)
+        }
+    }
+}
+
+private extension UserRepositoryImpl {
+    var cacheNamespace: String? {
+        guard let sessionId: String = try? sessionTokenClient.readSessionId(),
+              !sessionId.isEmpty else {
+            return nil
+        }
+        return sessionId
     }
 }
