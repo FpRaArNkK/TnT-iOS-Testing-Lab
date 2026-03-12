@@ -53,6 +53,31 @@ final class CachedRemoteImageTests: XCTestCase {
         XCTAssertEqual(requestCount, 1)
     }
 
+    func test_image_loadsNewURLAfterPreviousURLRequestIsCancelled() async throws {
+        let diskStore: FakeRemoteImageDiskStore = FakeRemoteImageDiskStore()
+        let firstURL: URL = try makeURL(path: "first.png")
+        let secondURL: URL = try makeURL(path: "second.png")
+        let fetcher: RemoteImageFetchRecorder = RemoteImageFetchRecorder(
+            data: try makePNGData(),
+            cancellationURLs: [firstURL]
+        )
+        let sut: RemoteImagePipeline = makeSUT(diskStore: diskStore, fetcher: fetcher)
+
+        do {
+            _ = try await sut.image(for: firstURL)
+            XCTFail("Expected cancelled image request")
+        } catch is CancellationError {
+            XCTAssertEqual(await fetcher.requestCount(), 1)
+        } catch {
+            XCTFail("Expected CancellationError, got \(error)")
+        }
+
+        _ = try await sut.image(for: secondURL)
+
+        let requestedURLs: [URL] = await fetcher.requestedURLs()
+        XCTAssertEqual(requestedURLs, [firstURL, secondURL])
+    }
+
     func test_image_throwsForNonSuccessHTTPResponse() async throws {
         let diskStore: FakeRemoteImageDiskStore = FakeRemoteImageDiskStore()
         let fetcher: RemoteImageFetchRecorder = RemoteImageFetchRecorder(
@@ -100,15 +125,93 @@ final class CachedRemoteImageTests: XCTestCase {
             XCTFail("Expected URLError, got \(error)")
         }
     }
+
+    func test_image_runsDiskCleanupWithAgeAndCapacityPolicyAfterNetworkSave() async throws {
+        let diskStore: FakeRemoteImageDiskStore = FakeRemoteImageDiskStore()
+        let fetcher: RemoteImageFetchRecorder = RemoteImageFetchRecorder(data: try makePNGData())
+        let sut: RemoteImagePipeline = makeSUT(
+            diskStore: diskStore,
+            fetcher: fetcher,
+            maxDiskCacheAge: 60 * 60,
+            maxDiskCacheBytes: 1024
+        )
+
+        _ = try await sut.image(for: try makeURL())
+
+        XCTAssertEqual(diskStore.saveCallCount, 1)
+        XCTAssertEqual(diskStore.cleanupCallCount, 1)
+        XCTAssertEqual(diskStore.lastCleanupMaxAge, 60 * 60)
+        XCTAssertEqual(diskStore.lastCleanupMaxSizeBytes, 1024)
+    }
+
+    func test_liveDiskStore_removesExpiredImageData() async throws {
+        let baseDirectory: URL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("RemoteImageDiskStoreTTLTests-\(UUID().uuidString)", isDirectory: true)
+        addTeardownBlock {
+            try? FileManager.default.removeItem(at: baseDirectory)
+        }
+        let store: RemoteImageDiskStore = .live(baseDirectory: baseDirectory)
+        let url: URL = try makeURL()
+        let cachedAt: Date = Date(timeIntervalSince1970: 1_700_000_000)
+
+        try store.save(Data([0x01, 0x02]), for: url, now: cachedAt)
+        try store.cleanup(
+            maxAge: 60,
+            maxSizeBytes: 1024,
+            now: cachedAt.addingTimeInterval(120)
+        )
+
+        let data: Data? = try store.data(
+            for: url,
+            maxAge: 60,
+            now: cachedAt.addingTimeInterval(120)
+        )
+        XCTAssertNil(data)
+    }
+
+    func test_liveDiskStore_evictsLeastRecentlyUsedImageWhenCapacityIsExceeded() async throws {
+        let baseDirectory: URL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("RemoteImageDiskStoreLRUTests-\(UUID().uuidString)", isDirectory: true)
+        addTeardownBlock {
+            try? FileManager.default.removeItem(at: baseDirectory)
+        }
+        let store: RemoteImageDiskStore = .live(baseDirectory: baseDirectory)
+        let firstURL: URL = try XCTUnwrap(URL(string: "https://example.com/first.png"))
+        let secondURL: URL = try XCTUnwrap(URL(string: "https://example.com/second.png"))
+        let thirdURL: URL = try XCTUnwrap(URL(string: "https://example.com/third.png"))
+        let baseDate: Date = Date(timeIntervalSince1970: 1_700_000_000)
+
+        try store.save(Data(repeating: 0x01, count: 10), for: firstURL, now: baseDate)
+        try store.save(Data(repeating: 0x02, count: 10), for: secondURL, now: baseDate.addingTimeInterval(1))
+        _ = try store.data(for: firstURL, maxAge: 60 * 60, now: baseDate.addingTimeInterval(2))
+        try store.save(Data(repeating: 0x03, count: 10), for: thirdURL, now: baseDate.addingTimeInterval(3))
+
+        try store.cleanup(
+            maxAge: 60 * 60,
+            maxSizeBytes: 20,
+            now: baseDate.addingTimeInterval(4)
+        )
+
+        let firstData: Data? = try store.data(for: firstURL, maxAge: 60 * 60, now: baseDate.addingTimeInterval(5))
+        let secondData: Data? = try store.data(for: secondURL, maxAge: 60 * 60, now: baseDate.addingTimeInterval(5))
+        let thirdData: Data? = try store.data(for: thirdURL, maxAge: 60 * 60, now: baseDate.addingTimeInterval(5))
+        XCTAssertNotNil(firstData)
+        XCTAssertNil(secondData)
+        XCTAssertNotNil(thirdData)
+    }
 }
 
 private extension CachedRemoteImageTests {
     func makeSUT(
         diskStore: FakeRemoteImageDiskStore,
-        fetcher: RemoteImageFetchRecorder
+        fetcher: RemoteImageFetchRecorder,
+        maxDiskCacheAge: TimeInterval = 60 * 60 * 24 * 7,
+        maxDiskCacheBytes: Int = 100 * 1024 * 1024
     ) -> RemoteImagePipeline {
         RemoteImagePipeline(
             diskStore: diskStore.store,
+            maxDiskCacheAge: maxDiskCacheAge,
+            maxDiskCacheBytes: maxDiskCacheBytes,
             fetchData: { url in
                 try await fetcher.fetch(url: url)
             }
@@ -117,6 +220,10 @@ private extension CachedRemoteImageTests {
 
     func makeURL() throws -> URL {
         try XCTUnwrap(URL(string: "https://example.com/image.png"))
+    }
+
+    func makeURL(path: String) throws -> URL {
+        try XCTUnwrap(URL(string: "https://example.com/\(path)"))
     }
 
     func makePNGData() throws -> Data {
@@ -129,12 +236,14 @@ private extension CachedRemoteImageTests {
     }
 }
 
-private final class FakeRemoteImageDiskStore {
+private final class FakeRemoteImageDiskStore: @unchecked Sendable {
     var data: Data?
     private(set) var dataCallCount: Int = 0
     private(set) var saveCallCount: Int = 0
     private(set) var removeCallCount: Int = 0
-    private(set) var removeExpiredCallCount: Int = 0
+    private(set) var cleanupCallCount: Int = 0
+    private(set) var lastCleanupMaxAge: TimeInterval?
+    private(set) var lastCleanupMaxSizeBytes: Int?
 
     init(data: Data? = nil) {
         self.data = data
@@ -146,7 +255,7 @@ private final class FakeRemoteImageDiskStore {
                 self?.dataCallCount += 1
                 return self?.data
             },
-            save: { [weak self] data, _ in
+            save: { [weak self] data, _, _ in
                 self?.saveCallCount += 1
                 self?.data = data
             },
@@ -154,8 +263,10 @@ private final class FakeRemoteImageDiskStore {
                 self?.removeCallCount += 1
                 self?.data = nil
             },
-            removeExpired: { [weak self] _, _ in
-                self?.removeExpiredCallCount += 1
+            cleanupStorage: { [weak self] maxAge, maxSizeBytes, _ in
+                self?.cleanupCallCount += 1
+                self?.lastCleanupMaxAge = maxAge
+                self?.lastCleanupMaxSizeBytes = maxSizeBytes
             }
         )
     }
@@ -165,20 +276,28 @@ private actor RemoteImageFetchRecorder {
     private let data: Data
     private let statusCode: Int
     private let delay: UInt64
+    private let cancellationURLs: Set<URL>
     private var count: Int = 0
+    private var urls: [URL] = []
 
     init(
         data: Data,
         statusCode: Int = 200,
-        delay: UInt64 = 0
+        delay: UInt64 = 0,
+        cancellationURLs: Set<URL> = []
     ) {
         self.data = data
         self.statusCode = statusCode
         self.delay = delay
+        self.cancellationURLs = cancellationURLs
     }
 
     func fetch(url: URL) async throws -> (Data, URLResponse) {
         count += 1
+        urls.append(url)
+        if cancellationURLs.contains(url) {
+            throw CancellationError()
+        }
         if delay > 0 {
             try await Task.sleep(nanoseconds: delay)
         }
@@ -193,5 +312,9 @@ private actor RemoteImageFetchRecorder {
 
     func requestCount() -> Int {
         count
+    }
+
+    func requestedURLs() -> [URL] {
+        urls
     }
 }
