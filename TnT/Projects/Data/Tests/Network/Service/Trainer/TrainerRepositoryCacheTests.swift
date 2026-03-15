@@ -15,7 +15,7 @@ final class TrainerRepositoryCacheTests: XCTestCase {
     func test_getMonthlyLessonList_returnsFreshCacheWithoutNetworkRequest() async throws {
         let cacheStore: FakeTrainerDomainCacheStore = FakeTrainerDomainCacheStore()
         await cacheStore.setMonthlyLessons([
-            .init(date: try XCTUnwrap("2026-07-07".toDate(format: .yyyyMMdd)), count: 2)
+            .init(date: try XCTUnwrap("2026-03-24".toDate(format: .yyyyMMdd)), count: 2)
         ])
         let networkService: CacheFakeTrainerNetworkService = CacheFakeTrainerNetworkService()
         let sut: TrainerRepositoryImpl = makeSUT(networkService: networkService, cacheStore: cacheStore)
@@ -33,7 +33,7 @@ final class TrainerRepositoryCacheTests: XCTestCase {
             dateSessionListResultData: Data("""
             {
               "count": 1,
-              "date": "2026-07-07",
+              "date": "2026-03-24",
               "lessons": [
                 {
                   "ptLessonId": "lesson-1",
@@ -41,8 +41,8 @@ final class TrainerRepositoryCacheTests: XCTestCase {
                   "traineeName": "민지",
                   "traineeProfileImageUrl": "https://example.com/trainee.png",
                   "session": 4,
-                  "startTime": "2026-07-07T09:00:00Z",
-                  "endTime": "2026-07-07T10:00:00Z",
+                  "startTime": "2026-03-24T09:00:00Z",
+                  "endTime": "2026-03-24T10:00:00Z",
                   "isCompleted": false
                 }
               ]
@@ -51,18 +51,18 @@ final class TrainerRepositoryCacheTests: XCTestCase {
         )
         let sut: TrainerRepositoryImpl = makeSUT(networkService: networkService, cacheStore: cacheStore)
 
-        let first: GetDateSessionListEntity = try await sut.getDateSessionList(date: "2026-07-07")
-        let second: GetDateSessionListEntity = try await sut.getDateSessionList(date: "2026-07-07")
+        let first: GetDateSessionListEntity = try await sut.getDateSessionList(date: "2026-03-24")
+        let second: GetDateSessionListEntity = try await sut.getDateSessionList(date: "2026-03-24")
 
         XCTAssertEqual(first.count, 1)
         XCTAssertEqual(second.lessons.first?.traineeName, "민지")
-        XCTAssertEqual(networkService.requestedPaths, ["/lessons/2026-07-07"])
+        XCTAssertEqual(networkService.requestedPaths, ["/lessons/2026-03-24"])
     }
 
     func test_getMonthlyLessonList_returnsStaleCacheWhenNetworkFails() async throws {
         let cacheStore: FakeTrainerDomainCacheStore = FakeTrainerDomainCacheStore()
         await cacheStore.setStaleMonthlyLessons([
-            .init(date: try XCTUnwrap("2026-07-07".toDate(format: .yyyyMMdd)), count: 3)
+            .init(date: try XCTUnwrap("2026-03-24".toDate(format: .yyyyMMdd)), count: 3)
         ])
         let networkService: CacheFakeTrainerNetworkService = CacheFakeTrainerNetworkService(error: URLError(.timedOut))
         let sut: TrainerRepositoryImpl = makeSUT(networkService: networkService, cacheStore: cacheStore)
@@ -78,7 +78,7 @@ final class TrainerRepositoryCacheTests: XCTestCase {
     func test_getMonthlyLessonList_rethrowsNetworkErrorWhenStaleCacheExceededFallbackWindow() async throws {
         let cacheStore: FakeTrainerDomainCacheStore = FakeTrainerDomainCacheStore()
         await cacheStore.setMonthlyLessons(
-            [.init(date: try XCTUnwrap("2026-07-07".toDate(format: .yyyyMMdd)), count: 3)],
+            [.init(date: try XCTUnwrap("2026-03-24".toDate(format: .yyyyMMdd)), count: 3)],
             age: 60 * 60 * 48
         )
         let networkService: CacheFakeTrainerNetworkService = CacheFakeTrainerNetworkService(error: URLError(.timedOut))
@@ -99,7 +99,7 @@ final class TrainerRepositoryCacheTests: XCTestCase {
     func test_getMonthlyLessonList_bypassesCacheWhenSessionNamespaceIsUnavailable() async throws {
         let cacheStore: FakeTrainerDomainCacheStore = FakeTrainerDomainCacheStore()
         await cacheStore.setMonthlyLessons([
-            .init(date: try XCTUnwrap("2026-07-07".toDate(format: .yyyyMMdd)), count: 9)
+            .init(date: try XCTUnwrap("2026-03-24".toDate(format: .yyyyMMdd)), count: 9)
         ])
         let networkService: CacheFakeTrainerNetworkService = CacheFakeTrainerNetworkService()
         let sut: TrainerRepositoryImpl = makeSUT(
@@ -135,7 +135,7 @@ final class TrainerRepositoryCacheTests: XCTestCase {
     func test_getMonthlyLessonList_rethrowsUnauthorizedWithoutStaleFallback() async throws {
         let cacheStore: FakeTrainerDomainCacheStore = FakeTrainerDomainCacheStore()
         await cacheStore.setStaleMonthlyLessons([
-            .init(date: try XCTUnwrap("2026-07-07".toDate(format: .yyyyMMdd)), count: 3)
+            .init(date: try XCTUnwrap("2026-03-24".toDate(format: .yyyyMMdd)), count: 3)
         ])
         let networkService: CacheFakeTrainerNetworkService = CacheFakeTrainerNetworkService(
             error: NetworkError.unauthorized(message: "expired")
@@ -157,7 +157,7 @@ final class TrainerRepositoryCacheTests: XCTestCase {
     func test_getMonthlyLessonList_rethrowsDecodingErrorWithoutStaleFallback() async throws {
         let cacheStore: FakeTrainerDomainCacheStore = FakeTrainerDomainCacheStore()
         await cacheStore.setStaleMonthlyLessons([
-            .init(date: try XCTUnwrap("2026-07-07".toDate(format: .yyyyMMdd)), count: 3)
+            .init(date: try XCTUnwrap("2026-03-24".toDate(format: .yyyyMMdd)), count: 3)
         ])
         let networkService: CacheFakeTrainerNetworkService = CacheFakeTrainerNetworkService(
             error: NetworkError.decodingError(message: "schema")
@@ -182,11 +182,11 @@ final class TrainerRepositoryCacheTests: XCTestCase {
         let sut: TrainerRepositoryImpl = makeSUT(networkService: networkService, cacheStore: cacheStore)
 
         do {
-            _ = try await sut.getDateSessionList(date: "2026-07-07")
+            _ = try await sut.getDateSessionList(date: "2026-03-24")
             XCTFail("Expected network error")
         } catch let error as URLError {
             XCTAssertEqual(error.code, .timedOut)
-            XCTAssertEqual(networkService.requestedPaths, ["/lessons/2026-07-07"])
+            XCTAssertEqual(networkService.requestedPaths, ["/lessons/2026-03-24"])
         } catch {
             XCTFail("Expected URLError, got \(error)")
         }
@@ -253,7 +253,7 @@ final class TrainerRepositoryCacheTests: XCTestCase {
         let networkService: CacheFakeTrainerNetworkService = CacheFakeTrainerNetworkService()
         let sut: TrainerRepositoryImpl = makeSUT(networkService: networkService, cacheStore: cacheStore)
 
-        try await sut.postLesson(.init(start: "2026-07-07T09:00:00Z", end: "2026-07-07T10:00:00Z", traineeId: 1))
+        try await sut.postLesson(.init(start: "2026-03-24T09:00:00Z", end: "2026-03-24T10:00:00Z", traineeId: 1))
         try await sut.putCompleteLesson(lessonId: 1)
         let clearCalls: [String] = await cacheStore.clearCalls()
 
@@ -267,7 +267,7 @@ final class TrainerRepositoryCacheTests: XCTestCase {
         let sut: TrainerRepositoryImpl = makeSUT(networkService: networkService, cacheStore: cacheStore)
 
         do {
-            try await sut.postLesson(.init(start: "2026-07-07T09:00:00Z", end: "2026-07-07T10:00:00Z", traineeId: 1))
+            try await sut.postLesson(.init(start: "2026-03-24T09:00:00Z", end: "2026-03-24T10:00:00Z", traineeId: 1))
             XCTFail("Expected cache clear failure")
         } catch let error as URLError {
             XCTAssertEqual(error.code, .cannotWriteToFile)
@@ -293,33 +293,33 @@ final class TrainerRepositoryCacheTests: XCTestCase {
             maxEntryCount: 1,
             now: { dateProvider.now() }
         )
-        let julyDate: Date = try XCTUnwrap("2026-07-07".toDate(format: .yyyyMMdd))
-        let augustDate: Date = try XCTUnwrap("2026-08-07".toDate(format: .yyyyMMdd))
+        let januaryDate: Date = try XCTUnwrap("2026-01-07".toDate(format: .yyyyMMdd))
+        let februaryDate: Date = try XCTUnwrap("2026-02-14".toDate(format: .yyyyMMdd))
 
         try await sut.saveMonthlyLessonList(
-            [.init(date: julyDate, count: 1)],
+            [.init(date: januaryDate, count: 1)],
             namespace: "session-A",
             year: 2026,
-            month: 7
+            month: 1
         )
         dateProvider.current = dateProvider.current.addingTimeInterval(1)
         try await sut.saveMonthlyLessonList(
-            [.init(date: augustDate, count: 2)],
+            [.init(date: februaryDate, count: 2)],
             namespace: "session-A",
             year: 2026,
-            month: 8
+            month: 2
         )
 
         let expired: [DailyLessonCountEntity]? = try await sut.loadMonthlyLessonList(
             namespace: "session-A",
             year: 2026,
-            month: 7,
+            month: 1,
             maxAge: nil
         )
         let retained: [DailyLessonCountEntity]? = try await sut.loadMonthlyLessonList(
             namespace: "session-A",
             year: 2026,
-            month: 8,
+            month: 2,
             maxAge: nil
         )
         XCTAssertNil(expired)
@@ -485,14 +485,14 @@ private final class CacheFakeTrainerNetworkService: NetworkServing {
         dateSessionListResultData: Data = Data("""
         {
           "count": 0,
-          "date": "2026-07-07",
+          "date": "2026-03-24",
           "lessons": []
         }
         """.utf8),
         monthlyLessonListResultData: Data = Data("""
         {
           "calendarPtLessonCounts": [
-            { "date": "2026-07-07", "count": 1 }
+            { "date": "2026-03-24", "count": 1 }
           ]
         }
         """.utf8),

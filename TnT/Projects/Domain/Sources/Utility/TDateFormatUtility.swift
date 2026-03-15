@@ -30,4 +30,18 @@ public enum TDateFormatUtility {
         cache.setObject(formatter, forKey: format.rawValue as NSString)
         return formatter
     }
+
+    public static func utcISO8601String(from date: Date) -> String {
+        let cacheKey: NSString = "utcISO8601" as NSString
+        if let cachedFormatter: DateFormatter = cache.object(forKey: cacheKey) {
+            return cachedFormatter.string(from: date)
+        }
+
+        let formatter: DateFormatter = DateFormatter()
+        formatter.dateFormat = TDateFormat.ISO8601.rawValue
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        cache.setObject(formatter, forKey: cacheKey)
+        return formatter.string(from: date)
+    }
 }

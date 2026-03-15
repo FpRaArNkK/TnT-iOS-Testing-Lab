@@ -376,36 +376,36 @@ final class TraineeRepositoryCacheTests: XCTestCase {
             maxSnapshotAge: 60,
             now: { dateProvider.now() }
         )
-        let oldDate: Date = try XCTUnwrap("2026-07-07".toDate(format: .yyyyMMdd))
-        let newDate: Date = try XCTUnwrap("2026-07-08".toDate(format: .yyyyMMdd))
+        let oldDate: Date = try XCTUnwrap("2026-03-24".toDate(format: .yyyyMMdd))
+        let newDate: Date = try XCTUnwrap("2026-03-25".toDate(format: .yyyyMMdd))
 
         try await sut.saveActiveDateList(
             [oldDate],
             namespace: "session-A",
-            startDate: "2026-07-01",
-            endDate: "2026-07-31"
+            startDate: "2026-03-01",
+            endDate: "2026-03-30"
         )
         dateProvider.current = dateProvider.current.addingTimeInterval(120)
         try await sut.saveActiveDateList(
             [newDate],
             namespace: "session-A",
-            startDate: "2026-08-01",
-            endDate: "2026-08-31"
+            startDate: "2026-03-21",
+            endDate: "2026-03-30"
         )
 
         let expired: [Date]? = try await sut.loadActiveDateList(
             namespace: "session-A",
-            startDate: "2026-07-01",
-            endDate: "2026-07-31",
+            startDate: "2026-03-01",
+            endDate: "2026-03-30",
             maxAge: nil
         )
         let retained: [Date]? = try await sut.loadActiveDateList(
             namespace: "session-A",
-            startDate: "2026-08-01",
-            endDate: "2026-08-31",
+            startDate: "2026-03-21",
+            endDate: "2026-03-30",
             maxAge: nil
         )
         XCTAssertNil(expired)
-        XCTAssertEqual(retained?.map { $0.toString(format: .yyyyMMdd) }, ["2026-07-08"])
+        XCTAssertEqual(retained?.map { $0.toString(format: .yyyyMMdd) }, ["2026-03-25"])
     }
 }

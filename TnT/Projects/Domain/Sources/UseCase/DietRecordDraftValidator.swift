@@ -27,7 +27,8 @@ public enum DietRecordDraftValidator {
         dietTime: Date?,
         dietType: DietType?,
         dietInfo: String,
-        now: Date = .now
+        now: Date = .now,
+        calendar: Calendar = .current
     ) -> DietRecordDraftValidationResult {
         let infoState: InputFieldState = {
             guard !dietInfo.isEmpty else { return .empty }
@@ -36,7 +37,7 @@ public enum DietRecordDraftValidator {
 
         guard let dietDate,
               let dietTime,
-              let combinedDate = combinedDateTime(date: dietDate, time: dietTime),
+              let combinedDate = combinedDateTime(date: dietDate, time: dietTime, calendar: calendar),
               combinedDate <= now,
               dietType != nil,
               infoState == .valid else {
@@ -56,26 +57,42 @@ public enum DietRecordDraftValidator {
         dietDate: Date?,
         dietTime: Date?,
         dietType: DietType?,
-        dietInfo: String
+        dietInfo: String,
+        now: Date = .now,
+        calendar: Calendar = .current
     ) -> PostTraineeDietRecordEntity? {
+        let validation: DietRecordDraftValidationResult = validate(
+            dietDate: dietDate,
+            dietTime: dietTime,
+            dietType: dietType,
+            dietInfo: dietInfo,
+            now: now,
+            calendar: calendar
+        )
+
+        guard validation.isSubmitEnabled else { return nil }
+
         guard let dietDate,
               let dietTime,
               let dietType,
-              let combinedDate = combinedDateTime(date: dietDate, time: dietTime)?.toString(format: .ISO8601) else {
+              let combinedDate = combinedDateTime(
+                date: dietDate,
+                time: dietTime,
+                calendar: calendar
+              ) else {
             return nil
         }
 
         return PostTraineeDietRecordEntity(
-            date: combinedDate,
+            date: TDateFormatUtility.utcISO8601String(from: combinedDate),
             dietType: dietType.rawValue,
             memo: dietInfo
         )
     }
 
-    private static func combinedDateTime(date: Date, time: Date) -> Date? {
-        let calendar = Calendar.current
-        let dateComponents = calendar.dateComponents([.year, .month, .day], from: date)
-        let timeComponents = calendar.dateComponents([.hour, .minute, .second], from: time)
+    private static func combinedDateTime(date: Date, time: Date, calendar: Calendar) -> Date? {
+        let dateComponents: DateComponents = calendar.dateComponents([.year, .month, .day], from: date)
+        let timeComponents: DateComponents = calendar.dateComponents([.hour, .minute, .second], from: time)
 
         return calendar.date(from: DateComponents(
             year: dateComponents.year,

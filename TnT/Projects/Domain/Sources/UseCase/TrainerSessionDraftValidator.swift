@@ -59,28 +59,29 @@ public enum TrainerSessionDraftValidator {
         date: Date?,
         startTime: Date?,
         endTime: Date?,
-        traineeId: Int?
+        traineeId: Int?,
+        calendar: Calendar = .current
     ) -> PostLessonEntity? {
         guard let date,
               let startTime,
               let endTime,
               let traineeId,
-              let start = combinedDateTime(date: date, time: startTime)?.toString(format: .ISO8601),
-              let end = combinedDateTime(date: date, time: endTime)?.toString(format: .ISO8601) else {
+              let combinedStart = combinedDateTime(date: date, time: startTime, calendar: calendar),
+              let combinedEnd = combinedDateTime(date: date, time: endTime, calendar: calendar),
+              combinedStart < combinedEnd else {
             return nil
         }
 
         return PostLessonEntity(
-            start: start,
-            end: end,
+            start: TDateFormatUtility.utcISO8601String(from: combinedStart),
+            end: TDateFormatUtility.utcISO8601String(from: combinedEnd),
             traineeId: traineeId
         )
     }
 
-    private static func combinedDateTime(date: Date, time: Date) -> Date? {
-        let calendar = Calendar.current
-        let dateComponents = calendar.dateComponents([.year, .month, .day], from: date)
-        let timeComponents = calendar.dateComponents([.hour, .minute, .second], from: time)
+    private static func combinedDateTime(date: Date, time: Date, calendar: Calendar) -> Date? {
+        let dateComponents: DateComponents = calendar.dateComponents([.year, .month, .day], from: date)
+        let timeComponents: DateComponents = calendar.dateComponents([.hour, .minute, .second], from: time)
 
         return calendar.date(from: DateComponents(
             year: dateComponents.year,

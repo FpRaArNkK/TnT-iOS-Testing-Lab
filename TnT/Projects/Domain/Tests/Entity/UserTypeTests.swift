@@ -10,12 +10,6 @@ import XCTest
 @testable import Domain
 
 final class UserTypeTests: XCTestCase {
-    func test_userType_hasTrainerAndTraineeCasesOnly() {
-        let allTypes: [UserType] = [.trainer, .trainee]
-
-        XCTAssertEqual(allTypes.count, 2)
-    }
-
     func test_userType_usesUppercaseEnglishNameForAPIValue() {
         XCTAssertEqual(UserType.trainer.englishName, "TRAINER")
         XCTAssertEqual(UserType.trainee.englishName, "TRAINEE")

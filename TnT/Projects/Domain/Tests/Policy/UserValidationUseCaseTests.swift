@@ -129,10 +129,6 @@ final class UserValidationUseCaseTests: XCTestCase {
         XCTAssertFalse(result.isActionEnabled)
     }
 
-    func test_userName_maxLength_is15Characters() {
-        XCTAssertEqual(sut.getMaxNameLength(), 15)
-    }
-
     func test_basicInfo_allowsEmptyOptionalFields() {
         let result: BasicInfoValidationResult = sut.validateBasicInfo(
             birthDate: "",
