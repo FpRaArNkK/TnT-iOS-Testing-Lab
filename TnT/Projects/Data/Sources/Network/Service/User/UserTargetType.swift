@@ -97,10 +97,7 @@ extension UserTargetType: TargetType {
             return ["Content-Type": "application/json"]
             
         case .postSignUp:
-            return [
-                "Content-Type": "multipart/form-data",
-                "Authorization": "SESSION-ID 1111"
-            ]
+            return ["Content-Type": "multipart/form-data"]
             
         case .putMyInfo:
             return ["Content-Type": "multipart/form-data"]
@@ -109,7 +106,7 @@ extension UserTargetType: TargetType {
     
     var interceptors: [any Interceptor] {
         switch self {
-        case .getSessionCheck, .postLogout, .postWithdrawal, .getMyPageInfo, .putMyInfo:
+        case .getSessionCheck, .postSignUp, .postLogout, .postWithdrawal, .getMyPageInfo, .putMyInfo:
             return [
                 LoggingInterceptor(),
                 AuthTokenInterceptor(),
@@ -142,8 +139,8 @@ extension UserTargetType: TargetType {
         var files: [MultipartFile] = []
 
         if let imageData {
-            let format = imageData.imageFormat
-            let fileInfo = (
+            let format: Data.ImageFormat = imageData.imageFormat
+            let fileInfo: (name: String, mime: String) = (
                 name: "profile.\(format.fileExtension)",
                 mime: format.mimeType
             )

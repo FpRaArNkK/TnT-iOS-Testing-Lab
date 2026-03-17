@@ -79,6 +79,31 @@ final class UserRepositoryImplTests: XCTestCase {
         XCTAssertEqual(networkService.requestedPaths, ["/members/sign-up"])
     }
 
+    func test_postSignUp_usesStoredSessionInterceptorWithoutHardcodedAuthorizationHeader() {
+        let target: UserTargetType = .postSignUp(
+            entity: .init(
+                fcmToken: "token",
+                memberType: .trainer,
+                socialType: .kakao,
+                socialId: "social-id",
+                socialEmail: "user@example.com",
+                serviceAgreement: true,
+                collectionAgreement: true,
+                advertisementAgreement: true,
+                name: "홍길동",
+                birthday: nil,
+                height: nil,
+                weight: nil,
+                cautionNote: nil,
+                goalContents: []
+            )
+        )
+
+        XCTAssertEqual(target.headers?["Content-Type"], "multipart/form-data")
+        XCTAssertNil(target.headers?["Authorization"])
+        XCTAssertTrue(target.interceptors.contains { $0 is AuthTokenInterceptor })
+    }
+
     func test_getSessionCheck_passesTargetAndDecodesResultFromNetworkService() async throws {
         let networkService: FakeNetworkService = FakeNetworkService(
             sessionCheckResultData: Data("""
