@@ -17,6 +17,7 @@ public struct TrainerRepositoryImpl: TrainerRepository {
     private let networkService: any NetworkServing
     private let cacheStore: any TrainerDomainCacheStoring
     private let sessionTokenClient: SessionTokenClient
+    private let cacheMetricsRecorder: RepositoryCacheMetricsRecorder
     private let cacheFreshTimeInterval: TimeInterval
     private let cacheStaleFallbackTimeInterval: TimeInterval
     
@@ -24,7 +25,8 @@ public struct TrainerRepositoryImpl: TrainerRepository {
         self.init(
             networkService: NetworkService.shared,
             cacheStore: TrainerDomainCacheStore.live,
-            sessionTokenClient: .live
+            sessionTokenClient: .live,
+            cacheMetricsRecorder: .performanceIfEnabled
         )
     }
 
@@ -32,12 +34,14 @@ public struct TrainerRepositoryImpl: TrainerRepository {
         networkService: any NetworkServing,
         cacheStore: any TrainerDomainCacheStoring = TrainerDomainCacheStore.live,
         sessionTokenClient: SessionTokenClient = .live,
+        cacheMetricsRecorder: RepositoryCacheMetricsRecorder = .noop,
         cacheFreshTimeInterval: TimeInterval = 60 * 5,
         cacheStaleFallbackTimeInterval: TimeInterval = 60 * 60 * 24
     ) {
         self.networkService = networkService
         self.cacheStore = cacheStore
         self.sessionTokenClient = sessionTokenClient
+        self.cacheMetricsRecorder = cacheMetricsRecorder
         self.cacheFreshTimeInterval = cacheFreshTimeInterval
         self.cacheStaleFallbackTimeInterval = cacheStaleFallbackTimeInterval
     }
@@ -75,8 +79,11 @@ public struct TrainerRepositoryImpl: TrainerRepository {
             date: date,
             maxAge: cacheFreshTimeInterval
         ) {
+            recordCacheMetric("trainer.date_session_list", outcome: "fresh_hit")
             return cached
         }
+
+        recordCacheMetric("trainer.date_session_list", outcome: namespace == nil ? "bypass" : "fresh_miss")
 
         do {
             let response: GetDateSessionListDTO = try await networkService.request(
@@ -91,6 +98,7 @@ public struct TrainerRepositoryImpl: TrainerRepository {
                     date: date
                 )
             }
+            recordCacheMetric("trainer.date_session_list", outcome: "network_refresh")
             return entity
         } catch {
             guard error.allowsRepositoryStaleFallback else { throw error }
@@ -101,6 +109,7 @@ public struct TrainerRepositoryImpl: TrainerRepository {
                 date: date,
                 maxAge: cacheStaleFallbackTimeInterval
             ) {
+                recordCacheMetric("trainer.date_session_list", outcome: "stale_fallback")
                 return cached
             }
             throw error
@@ -117,8 +126,11 @@ public struct TrainerRepositoryImpl: TrainerRepository {
             month: month,
             maxAge: cacheFreshTimeInterval
         ) {
+            recordCacheMetric("trainer.monthly_lesson_list", outcome: "fresh_hit")
             return cached
         }
+
+        recordCacheMetric("trainer.monthly_lesson_list", outcome: namespace == nil ? "bypass" : "fresh_miss")
 
         do {
             let response: GetMonthlyLessonListResDTO = try await networkService.request(
@@ -134,6 +146,7 @@ public struct TrainerRepositoryImpl: TrainerRepository {
                     month: month
                 )
             }
+            recordCacheMetric("trainer.monthly_lesson_list", outcome: "network_refresh")
             return entity
         } catch {
             guard error.allowsRepositoryStaleFallback else { throw error }
@@ -145,6 +158,7 @@ public struct TrainerRepositoryImpl: TrainerRepository {
                 month: month,
                 maxAge: cacheStaleFallbackTimeInterval
             ) {
+                recordCacheMetric("trainer.monthly_lesson_list", outcome: "stale_fallback")
                 return cached
             }
             throw error
@@ -161,8 +175,11 @@ public struct TrainerRepositoryImpl: TrainerRepository {
             traineeId: traineeId,
             maxAge: cacheFreshTimeInterval
         ) {
+            recordCacheMetric("trainer.connected_trainee_info", outcome: "fresh_hit")
             return cached
         }
+
+        recordCacheMetric("trainer.connected_trainee_info", outcome: namespace == nil ? "bypass" : "fresh_miss")
 
         do {
             let response: GetConnectedTraineeInfoResponseDTO = try await networkService.request(
@@ -178,6 +195,7 @@ public struct TrainerRepositoryImpl: TrainerRepository {
                     traineeId: traineeId
                 )
             }
+            recordCacheMetric("trainer.connected_trainee_info", outcome: "network_refresh")
             return entity
         } catch {
             guard error.allowsRepositoryStaleFallback else { throw error }
@@ -189,6 +207,7 @@ public struct TrainerRepositoryImpl: TrainerRepository {
                 traineeId: traineeId,
                 maxAge: cacheStaleFallbackTimeInterval
             ) {
+                recordCacheMetric("trainer.connected_trainee_info", outcome: "stale_fallback")
                 return cached
             }
             throw error
@@ -203,8 +222,11 @@ public struct TrainerRepositoryImpl: TrainerRepository {
             namespace: namespace,
             maxAge: cacheFreshTimeInterval
         ) {
+            recordCacheMetric("trainer.active_trainees_list", outcome: "fresh_hit")
             return cached
         }
+
+        recordCacheMetric("trainer.active_trainees_list", outcome: namespace == nil ? "bypass" : "fresh_miss")
 
         do {
             let response: GetActiveTraineesListResDTO = try await networkService.request(
@@ -215,6 +237,7 @@ public struct TrainerRepositoryImpl: TrainerRepository {
             if let namespace {
                 try? await cacheStore.saveActiveTraineesList(entity, namespace: namespace)
             }
+            recordCacheMetric("trainer.active_trainees_list", outcome: "network_refresh")
             return entity
         } catch {
             guard error.allowsRepositoryStaleFallback else { throw error }
@@ -224,6 +247,7 @@ public struct TrainerRepositoryImpl: TrainerRepository {
                 namespace: namespace,
                 maxAge: cacheStaleFallbackTimeInterval
             ) {
+                recordCacheMetric("trainer.active_trainees_list", outcome: "stale_fallback")
                 return cached
             }
             throw error
@@ -252,6 +276,16 @@ public struct TrainerRepositoryImpl: TrainerRepository {
 }
 
 private extension TrainerRepositoryImpl {
+    func recordCacheMetric(_ cacheKey: String, outcome: String) {
+        cacheMetricsRecorder.record(
+            .init(
+                repository: "TrainerRepository",
+                cacheKey: cacheKey,
+                outcome: outcome
+            )
+        )
+    }
+
     var cacheNamespace: String? {
         guard let sessionId: String = try? sessionTokenClient.readSessionId(),
               !sessionId.isEmpty else {

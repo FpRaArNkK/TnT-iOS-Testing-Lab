@@ -16,6 +16,7 @@ public struct UserRepositoryImpl: UserRepository {
     private let networkService: any NetworkServing
     private let cacheStore: any UserDomainCacheStoring
     private let sessionTokenClient: SessionTokenClient
+    private let cacheMetricsRecorder: RepositoryCacheMetricsRecorder
     private let cacheFreshTimeInterval: TimeInterval
     private let cacheStaleFallbackTimeInterval: TimeInterval
     
@@ -23,7 +24,8 @@ public struct UserRepositoryImpl: UserRepository {
         self.init(
             networkService: NetworkService.shared,
             cacheStore: UserDomainCacheStore.live,
-            sessionTokenClient: .live
+            sessionTokenClient: .live,
+            cacheMetricsRecorder: .performanceIfEnabled
         )
     }
 
@@ -31,12 +33,14 @@ public struct UserRepositoryImpl: UserRepository {
         networkService: any NetworkServing,
         cacheStore: any UserDomainCacheStoring = UserDomainCacheStore.live,
         sessionTokenClient: SessionTokenClient = .live,
+        cacheMetricsRecorder: RepositoryCacheMetricsRecorder = .noop,
         cacheFreshTimeInterval: TimeInterval = 60 * 5,
         cacheStaleFallbackTimeInterval: TimeInterval = 60 * 60 * 24
     ) {
         self.networkService = networkService
         self.cacheStore = cacheStore
         self.sessionTokenClient = sessionTokenClient
+        self.cacheMetricsRecorder = cacheMetricsRecorder
         self.cacheFreshTimeInterval = cacheFreshTimeInterval
         self.cacheStaleFallbackTimeInterval = cacheStaleFallbackTimeInterval
     }
@@ -115,8 +119,11 @@ public struct UserRepositoryImpl: UserRepository {
             namespace: namespace,
             maxAge: cacheFreshTimeInterval
         ) {
+            recordCacheMetric("user.my_page_info", outcome: "fresh_hit")
             return cached
         }
+
+        recordCacheMetric("user.my_page_info", outcome: namespace == nil ? "bypass" : "fresh_miss")
 
         do {
             let response: GetMyPageInfoResDTO = try await networkService.request(
@@ -127,6 +134,7 @@ public struct UserRepositoryImpl: UserRepository {
             if let namespace {
                 try? await cacheStore.saveMyPageInfo(entity, namespace: namespace)
             }
+            recordCacheMetric("user.my_page_info", outcome: "network_refresh")
             return entity
         } catch {
             guard error.allowsRepositoryStaleFallback else { throw error }
@@ -136,6 +144,7 @@ public struct UserRepositoryImpl: UserRepository {
                 namespace: namespace,
                 maxAge: cacheStaleFallbackTimeInterval
             ) {
+                recordCacheMetric("user.my_page_info", outcome: "stale_fallback")
                 return cached
             }
             throw error
@@ -155,6 +164,16 @@ public struct UserRepositoryImpl: UserRepository {
 }
 
 private extension UserRepositoryImpl {
+    func recordCacheMetric(_ cacheKey: String, outcome: String) {
+        cacheMetricsRecorder.record(
+            .init(
+                repository: "UserRepository",
+                cacheKey: cacheKey,
+                outcome: outcome
+            )
+        )
+    }
+
     var cacheNamespace: String? {
         guard let sessionId: String = try? sessionTokenClient.readSessionId(),
               !sessionId.isEmpty else {

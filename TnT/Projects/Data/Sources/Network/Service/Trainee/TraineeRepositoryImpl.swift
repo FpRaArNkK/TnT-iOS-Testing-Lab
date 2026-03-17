@@ -32,6 +32,7 @@ public struct TraineeRepositoryImpl: TraineeRepository {
     private let networkService: any NetworkServing
     private let cacheStore: any TraineeDomainCacheStoring
     private let sessionTokenClient: SessionTokenClient
+    private let cacheMetricsRecorder: RepositoryCacheMetricsRecorder
     private let cacheFreshTimeInterval: TimeInterval
     private let cacheStaleFallbackTimeInterval: TimeInterval
     
@@ -39,7 +40,8 @@ public struct TraineeRepositoryImpl: TraineeRepository {
         self.init(
             networkService: NetworkService.shared,
             cacheStore: TraineeDomainCacheStore.live,
-            sessionTokenClient: .live
+            sessionTokenClient: .live,
+            cacheMetricsRecorder: .performanceIfEnabled
         )
     }
 
@@ -47,12 +49,14 @@ public struct TraineeRepositoryImpl: TraineeRepository {
         networkService: any NetworkServing,
         cacheStore: any TraineeDomainCacheStoring = TraineeDomainCacheStore.live,
         sessionTokenClient: SessionTokenClient = .live,
+        cacheMetricsRecorder: RepositoryCacheMetricsRecorder = .noop,
         cacheFreshTimeInterval: TimeInterval = 60 * 5,
         cacheStaleFallbackTimeInterval: TimeInterval = 60 * 60 * 24
     ) {
         self.networkService = networkService
         self.cacheStore = cacheStore
         self.sessionTokenClient = sessionTokenClient
+        self.cacheMetricsRecorder = cacheMetricsRecorder
         self.cacheFreshTimeInterval = cacheFreshTimeInterval
         self.cacheStaleFallbackTimeInterval = cacheStaleFallbackTimeInterval
     }
@@ -85,8 +89,11 @@ public struct TraineeRepositoryImpl: TraineeRepository {
             endDate: endDate,
             maxAge: cacheFreshTimeInterval
         ) {
+            recordCacheMetric("trainee.active_date_list", outcome: "fresh_hit")
             return cached
         }
+
+        recordCacheMetric("trainee.active_date_list", outcome: namespace == nil ? "bypass" : "fresh_miss")
 
         do {
             let response: GetActiveDateListResDTO = try await networkService.request(
@@ -102,6 +109,7 @@ public struct TraineeRepositoryImpl: TraineeRepository {
                     endDate: endDate
                 )
             }
+            recordCacheMetric("trainee.active_date_list", outcome: "network_refresh")
             return dates
         } catch {
             guard error.allowsRepositoryStaleFallback else { throw error }
@@ -113,6 +121,7 @@ public struct TraineeRepositoryImpl: TraineeRepository {
                 endDate: endDate,
                 maxAge: cacheStaleFallbackTimeInterval
             ) {
+                recordCacheMetric("trainee.active_date_list", outcome: "stale_fallback")
                 return cached
             }
             throw error
@@ -128,8 +137,11 @@ public struct TraineeRepositoryImpl: TraineeRepository {
             date: date,
             maxAge: cacheFreshTimeInterval
         ) {
+            recordCacheMetric("trainee.active_date_detail", outcome: "fresh_hit")
             return cached
         }
+
+        recordCacheMetric("trainee.active_date_detail", outcome: namespace == nil ? "bypass" : "fresh_miss")
 
         do {
             let response: GetActiveDateDetailResDTO = try await networkService.request(
@@ -144,6 +156,7 @@ public struct TraineeRepositoryImpl: TraineeRepository {
                     date: date
                 )
             }
+            recordCacheMetric("trainee.active_date_detail", outcome: "network_refresh")
             return entity
         } catch {
             guard error.allowsRepositoryStaleFallback else { throw error }
@@ -154,6 +167,7 @@ public struct TraineeRepositoryImpl: TraineeRepository {
                 date: date,
                 maxAge: cacheStaleFallbackTimeInterval
             ) {
+                recordCacheMetric("trainee.active_date_detail", outcome: "stale_fallback")
                 return cached
             }
             throw error
@@ -169,8 +183,11 @@ public struct TraineeRepositoryImpl: TraineeRepository {
             dietId: dietId,
             maxAge: cacheFreshTimeInterval
         ) {
+            recordCacheMetric("trainee.diet_record_detail", outcome: "fresh_hit")
             return cached
         }
+
+        recordCacheMetric("trainee.diet_record_detail", outcome: namespace == nil ? "bypass" : "fresh_miss")
 
         do {
             let response: DietResDTO = try await networkService.request(
@@ -185,6 +202,7 @@ public struct TraineeRepositoryImpl: TraineeRepository {
                     dietId: dietId
                 )
             }
+            recordCacheMetric("trainee.diet_record_detail", outcome: "network_refresh")
             return entity
         } catch {
             guard error.allowsRepositoryStaleFallback else { throw error }
@@ -195,6 +213,7 @@ public struct TraineeRepositoryImpl: TraineeRepository {
                 dietId: dietId,
                 maxAge: cacheStaleFallbackTimeInterval
             ) {
+                recordCacheMetric("trainee.diet_record_detail", outcome: "stale_fallback")
                 return cached
             }
             throw error
@@ -203,6 +222,16 @@ public struct TraineeRepositoryImpl: TraineeRepository {
 }
 
 private extension TraineeRepositoryImpl {
+    func recordCacheMetric(_ cacheKey: String, outcome: String) {
+        cacheMetricsRecorder.record(
+            .init(
+                repository: "TraineeRepository",
+                cacheKey: cacheKey,
+                outcome: outcome
+            )
+        )
+    }
+
     var cacheNamespace: String? {
         guard let sessionId: String = try? sessionTokenClient.readSessionId(),
               !sessionId.isEmpty else {

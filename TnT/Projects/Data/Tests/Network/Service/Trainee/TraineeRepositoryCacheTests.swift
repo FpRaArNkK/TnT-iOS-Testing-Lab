@@ -12,6 +12,65 @@ import XCTest
 @testable import Domain
 
 final class TraineeRepositoryCacheTests: XCTestCase {
+    func test_c4_traineeDietWarmFlow_recordsCacheEvidence() async throws {
+        let networkService: FakeTraineeNetworkService = FakeTraineeNetworkService(
+            activeDateListResultData: Data("""
+            {
+              "ptLessonDates": ["2025-01-17"]
+            }
+            """.utf8),
+            activeDateDetailResultData: Data("""
+            {
+              "date": "2025-01-17",
+              "ptInfo": null,
+              "diets": [
+                {
+                  "dietId": 3,
+                  "date": "2025-01-17T08:00:00Z",
+                  "dietImageUrl": "https://example.com/breakfast.png",
+                  "dietType": "BREAKFAST",
+                  "memo": "오트밀"
+                }
+              ]
+            }
+            """.utf8),
+            dietRecordDetailResultData: Data("""
+            {
+              "dietId": 3,
+              "date": "2025-01-17T08:00:00Z",
+              "dietImageUrl": "https://example.com/breakfast.png",
+              "dietType": "BREAKFAST",
+              "memo": "오트밀"
+            }
+            """.utf8)
+        )
+        let cacheStore: FakeTraineeDomainCacheStore = FakeTraineeDomainCacheStore()
+        let metricsRecorder: RepositoryCacheMetricsRecorderSpy = RepositoryCacheMetricsRecorderSpy()
+        let sut: TraineeRepositoryImpl = TraineeRepositoryImpl(
+            networkService: networkService,
+            cacheStore: cacheStore,
+            sessionTokenClient: .init(readSessionId: { "session-A" }),
+            cacheMetricsRecorder: metricsRecorder.recorder
+        )
+
+        _ = try await sut.getActiveDateList(startDate: "2025-01-01", endDate: "2025-01-31")
+        _ = try await sut.getActiveDateDetail(date: "2025-01-17")
+        _ = try await sut.getDietRecordDetail(dietId: 3)
+        let coldRequestCount: Int = networkService.requestedPaths.count
+
+        _ = try await sut.getActiveDateList(startDate: "2025-01-01", endDate: "2025-01-31")
+        _ = try await sut.getActiveDateDetail(date: "2025-01-17")
+        _ = try await sut.getDietRecordDetail(dietId: 3)
+        let warmRequestCount: Int = networkService.requestedPaths.count - coldRequestCount
+
+        let events: [RepositoryCacheMetricEvent] = metricsRecorder.events()
+        XCTAssertEqual(coldRequestCount, 3)
+        XCTAssertEqual(warmRequestCount, 0)
+        XCTAssertEqual(events.filter { $0.outcome == "fresh_miss" }.count, 3)
+        XCTAssertEqual(events.filter { $0.outcome == "network_refresh" }.count, 3)
+        XCTAssertEqual(events.filter { $0.outcome == "fresh_hit" }.count, 3)
+    }
+
     func test_postTraineeDietRecord_usesMultipartRequestPayload() async throws {
         let networkService: FakeTraineeNetworkService = FakeTraineeNetworkService()
         let cacheStore: FakeTraineeDomainCacheStore = FakeTraineeDomainCacheStore()
@@ -407,5 +466,28 @@ final class TraineeRepositoryCacheTests: XCTestCase {
         )
         XCTAssertNil(expired)
         XCTAssertEqual(retained?.map { $0.toString(format: .yyyyMMdd) }, ["2026-03-25"])
+    }
+}
+
+private final class RepositoryCacheMetricsRecorderSpy: @unchecked Sendable {
+    private let lock: NSLock = NSLock()
+    private var recordedEvents: [RepositoryCacheMetricEvent] = []
+
+    var recorder: RepositoryCacheMetricsRecorder {
+        .init { [weak self] event in
+            self?.record(event)
+        }
+    }
+
+    func record(_ event: RepositoryCacheMetricEvent) {
+        lock.lock()
+        defer { lock.unlock() }
+        recordedEvents.append(event)
+    }
+
+    func events() -> [RepositoryCacheMetricEvent] {
+        lock.lock()
+        defer { lock.unlock() }
+        return recordedEvents
     }
 }

@@ -12,6 +12,30 @@ import XCTest
 @testable import Domain
 
 final class UserRepositoryCacheTests: XCTestCase {
+    func test_c4_myPageProfileWarmFlow_recordsCacheEvidence() async throws {
+        let cacheStore: FakeUserDomainCacheStore = FakeUserDomainCacheStore()
+        let networkService: CacheFakeUserNetworkService = CacheFakeUserNetworkService()
+        let metricsRecorder: RepositoryCacheMetricsRecorderSpy = RepositoryCacheMetricsRecorderSpy()
+        let sut: UserRepositoryImpl = makeSUT(
+            networkService: networkService,
+            cacheStore: cacheStore,
+            cacheMetricsRecorder: metricsRecorder.recorder
+        )
+
+        _ = try await sut.getMyPageInfo()
+        let coldRequestCount: Int = networkService.requestedPaths.count
+
+        _ = try await sut.getMyPageInfo()
+        let warmRequestCount: Int = networkService.requestedPaths.count - coldRequestCount
+
+        let events: [RepositoryCacheMetricEvent] = metricsRecorder.events()
+        XCTAssertEqual(coldRequestCount, 1)
+        XCTAssertEqual(warmRequestCount, 0)
+        XCTAssertEqual(events.filter { $0.outcome == "fresh_miss" }.count, 1)
+        XCTAssertEqual(events.filter { $0.outcome == "network_refresh" }.count, 1)
+        XCTAssertEqual(events.filter { $0.outcome == "fresh_hit" }.count, 1)
+    }
+
     func test_getMyPageInfo_returnsFreshCacheWithoutNetworkRequest() async throws {
         let cacheStore: FakeUserDomainCacheStore = FakeUserDomainCacheStore()
         await cacheStore.setMyPageInfo(makeMyPageEntity(name: "cached"))
@@ -24,6 +48,83 @@ final class UserRepositoryCacheTests: XCTestCase {
         XCTAssertEqual(result.name, "cached")
         XCTAssertEqual(networkService.requestedPaths, [])
         XCTAssertEqual(lastNamespace, "session-A")
+    }
+
+    func test_getMyPageInfo_recordsCacheHitMetric() async throws {
+        let cacheStore: FakeUserDomainCacheStore = FakeUserDomainCacheStore()
+        await cacheStore.setMyPageInfo(makeMyPageEntity(name: "cached"))
+        let networkService: CacheFakeUserNetworkService = CacheFakeUserNetworkService()
+        let metricsRecorder: RepositoryCacheMetricsRecorderSpy = RepositoryCacheMetricsRecorderSpy()
+        let sut: UserRepositoryImpl = makeSUT(
+            networkService: networkService,
+            cacheStore: cacheStore,
+            cacheMetricsRecorder: metricsRecorder.recorder
+        )
+
+        _ = try await sut.getMyPageInfo()
+
+        XCTAssertEqual(metricsRecorder.events(), [
+            .init(
+                repository: "UserRepository",
+                cacheKey: "user.my_page_info",
+                outcome: "fresh_hit"
+            )
+        ])
+    }
+
+    func test_getMyPageInfo_recordsCacheMissAndRefreshMetrics() async throws {
+        let cacheStore: FakeUserDomainCacheStore = FakeUserDomainCacheStore()
+        let networkService: CacheFakeUserNetworkService = CacheFakeUserNetworkService(
+            myPageInfoResultData: makeMyPageResponseData(name: "network")
+        )
+        let metricsRecorder: RepositoryCacheMetricsRecorderSpy = RepositoryCacheMetricsRecorderSpy()
+        let sut: UserRepositoryImpl = makeSUT(
+            networkService: networkService,
+            cacheStore: cacheStore,
+            cacheMetricsRecorder: metricsRecorder.recorder
+        )
+
+        _ = try await sut.getMyPageInfo()
+
+        XCTAssertEqual(metricsRecorder.events(), [
+            .init(
+                repository: "UserRepository",
+                cacheKey: "user.my_page_info",
+                outcome: "fresh_miss"
+            ),
+            .init(
+                repository: "UserRepository",
+                cacheKey: "user.my_page_info",
+                outcome: "network_refresh"
+            )
+        ])
+    }
+
+    func test_getMyPageInfo_recordsStaleFallbackMetric() async throws {
+        let cacheStore: FakeUserDomainCacheStore = FakeUserDomainCacheStore()
+        await cacheStore.setMyPageInfo(makeMyPageEntity(name: "stale"), age: 60 * 10)
+        let networkService: CacheFakeUserNetworkService = CacheFakeUserNetworkService(error: NetworkError.timeout)
+        let metricsRecorder: RepositoryCacheMetricsRecorderSpy = RepositoryCacheMetricsRecorderSpy()
+        let sut: UserRepositoryImpl = makeSUT(
+            networkService: networkService,
+            cacheStore: cacheStore,
+            cacheMetricsRecorder: metricsRecorder.recorder
+        )
+
+        _ = try await sut.getMyPageInfo()
+
+        XCTAssertEqual(metricsRecorder.events(), [
+            .init(
+                repository: "UserRepository",
+                cacheKey: "user.my_page_info",
+                outcome: "fresh_miss"
+            ),
+            .init(
+                repository: "UserRepository",
+                cacheKey: "user.my_page_info",
+                outcome: "stale_fallback"
+            )
+        ])
     }
 
     func test_getMyPageInfo_savesNetworkResultWhenFreshCacheMisses() async throws {
@@ -174,12 +275,14 @@ private extension UserRepositoryCacheTests {
     func makeSUT(
         networkService: CacheFakeUserNetworkService,
         cacheStore: FakeUserDomainCacheStore,
-        sessionTokenClient: SessionTokenClient = .init(readSessionId: { "session-A" })
+        sessionTokenClient: SessionTokenClient = .init(readSessionId: { "session-A" }),
+        cacheMetricsRecorder: RepositoryCacheMetricsRecorder = .noop
     ) -> UserRepositoryImpl {
         UserRepositoryImpl(
             networkService: networkService,
             cacheStore: cacheStore,
             sessionTokenClient: sessionTokenClient,
+            cacheMetricsRecorder: cacheMetricsRecorder,
             cacheFreshTimeInterval: 60 * 5,
             cacheStaleFallbackTimeInterval: 60 * 60 * 24
         )
@@ -352,4 +455,27 @@ private func makeMyPageResponseData(name: String) -> Data {
       }
     }
     """.utf8)
+}
+
+private final class RepositoryCacheMetricsRecorderSpy: @unchecked Sendable {
+    private let lock: NSLock = NSLock()
+    private var recordedEvents: [RepositoryCacheMetricEvent] = []
+
+    var recorder: RepositoryCacheMetricsRecorder {
+        .init { [weak self] event in
+            self?.record(event)
+        }
+    }
+
+    func record(_ event: RepositoryCacheMetricEvent) {
+        lock.lock()
+        defer { lock.unlock() }
+        recordedEvents.append(event)
+    }
+
+    func events() -> [RepositoryCacheMetricEvent] {
+        lock.lock()
+        defer { lock.unlock() }
+        return recordedEvents
+    }
 }

@@ -30,7 +30,7 @@ public final class NetworkService {
     init(
         session: URLSession = .shared,
         feedbackClient: NetworkFeedbackClient = .live,
-        observabilityClient: NetworkObservabilityClient = .noop
+        observabilityClient: NetworkObservabilityClient = .performanceIfEnabled
     ) {
         self.session = session
         self.feedbackClient = feedbackClient
@@ -58,7 +58,7 @@ public final class NetworkService {
             
             // Data 디코딩
             let result: T = try decodeData(data, as: decodingType)
-            emitObservation(NetworkObservationEventFactory.success(target: target))
+            emitObservation(NetworkObservationEventFactory.success(target: target, responseBytes: data.count))
             return result
         } catch let error as NetworkError {
             emitObservation(NetworkObservationEventFactory.failure(target: target, error: error))

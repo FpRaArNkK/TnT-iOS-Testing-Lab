@@ -200,6 +200,7 @@ final class NetworkServicePolicyTests: XCTestCase {
             "url.host": "example.com",
             "url.path_template": "/network-policy"
         ])
+        XCTAssertEqual(observations.last?.attributes["response.body_bytes"], "14")
     }
 
     func test_request_whenFailure_emitsFailureObservationWithErrorKindAndCode() async throws {

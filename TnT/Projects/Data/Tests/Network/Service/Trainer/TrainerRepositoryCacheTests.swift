@@ -12,6 +12,36 @@ import XCTest
 @testable import Domain
 
 final class TrainerRepositoryCacheTests: XCTestCase {
+    func test_c4_trainerHomeWarmFlow_recordsCacheEvidence() async throws {
+        let cacheStore: FakeTrainerDomainCacheStore = FakeTrainerDomainCacheStore()
+        let networkService: CacheFakeTrainerNetworkService = CacheFakeTrainerNetworkService()
+        let metricsRecorder: RepositoryCacheMetricsRecorderSpy = RepositoryCacheMetricsRecorderSpy()
+        let sut: TrainerRepositoryImpl = makeSUT(
+            networkService: networkService,
+            cacheStore: cacheStore,
+            cacheMetricsRecorder: metricsRecorder.recorder
+        )
+
+        _ = try await sut.getMonthlyLessonList(year: 2026, month: 7)
+        _ = try await sut.getDateSessionList(date: "2026-03-24")
+        _ = try await sut.getActiveTraineesList()
+        _ = try await sut.getConnectedTraineeInfo(trainerId: 1, traineeId: 1)
+        let coldRequestCount: Int = networkService.requestedPaths.count
+
+        _ = try await sut.getMonthlyLessonList(year: 2026, month: 7)
+        _ = try await sut.getDateSessionList(date: "2026-03-24")
+        _ = try await sut.getActiveTraineesList()
+        _ = try await sut.getConnectedTraineeInfo(trainerId: 1, traineeId: 1)
+        let warmRequestCount: Int = networkService.requestedPaths.count - coldRequestCount
+
+        let events: [RepositoryCacheMetricEvent] = metricsRecorder.events()
+        XCTAssertEqual(coldRequestCount, 4)
+        XCTAssertEqual(warmRequestCount, 0)
+        XCTAssertEqual(events.filter { $0.outcome == "fresh_miss" }.count, 4)
+        XCTAssertEqual(events.filter { $0.outcome == "network_refresh" }.count, 4)
+        XCTAssertEqual(events.filter { $0.outcome == "fresh_hit" }.count, 4)
+    }
+
     func test_getMonthlyLessonList_returnsFreshCacheWithoutNetworkRequest() async throws {
         let cacheStore: FakeTrainerDomainCacheStore = FakeTrainerDomainCacheStore()
         await cacheStore.setMonthlyLessons([
@@ -331,14 +361,39 @@ private extension TrainerRepositoryCacheTests {
     func makeSUT(
         networkService: CacheFakeTrainerNetworkService,
         cacheStore: FakeTrainerDomainCacheStore,
-        sessionTokenClient: SessionTokenClient = .init(readSessionId: { "session-A" })
+        sessionTokenClient: SessionTokenClient = .init(readSessionId: { "session-A" }),
+        cacheMetricsRecorder: RepositoryCacheMetricsRecorder = .noop
     ) -> TrainerRepositoryImpl {
         TrainerRepositoryImpl(
             networkService: networkService,
             cacheStore: cacheStore,
             sessionTokenClient: sessionTokenClient,
+            cacheMetricsRecorder: cacheMetricsRecorder,
             cacheFreshTimeInterval: 60 * 5
         )
+    }
+}
+
+private final class RepositoryCacheMetricsRecorderSpy: @unchecked Sendable {
+    private let lock: NSLock = NSLock()
+    private var recordedEvents: [RepositoryCacheMetricEvent] = []
+
+    var recorder: RepositoryCacheMetricsRecorder {
+        .init { [weak self] event in
+            self?.record(event)
+        }
+    }
+
+    func record(_ event: RepositoryCacheMetricEvent) {
+        lock.lock()
+        defer { lock.unlock() }
+        recordedEvents.append(event)
+    }
+
+    func events() -> [RepositoryCacheMetricEvent] {
+        lock.lock()
+        defer { lock.unlock() }
+        return recordedEvents
     }
 }
 
