@@ -75,6 +75,7 @@ public struct TrainerHomeFeature {
     }
     
     @Dependency(\.trainerUseCase) private var trainerUseCase: TrainerUseCase
+    @Dependency(\.screenPerformanceMetricsRecorder) private var screenPerformanceMetricsRecorder
     
     public enum Action: Sendable, ViewAction {
         /// 뷰에서 발생한 액션을 처리합니다.
@@ -189,6 +190,7 @@ public struct TrainerHomeFeature {
                     return .send(.setNavigating(.checkTrainerInvitationCode))
                     
                 case .onAppear:
+                    screenPerformanceMetricsRecorder.mark(screen: "trainer_home", marker: "appear")
                     return .send(.view(.applyConnectionStateOnAppear(isConnected: state.isConnected)))
                     
                 case .applyConnectionStateOnAppear(let isConnected):
@@ -263,6 +265,7 @@ public struct TrainerHomeFeature {
                     
                 case .settingSessionList(let list):
                     state.tappedsessionInfo = list
+                    screenPerformanceMetricsRecorder.mark(screen: "trainer_home", marker: "content_ready")
                     return .none
                 }
             case .setNavigating:

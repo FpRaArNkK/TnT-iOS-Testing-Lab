@@ -62,6 +62,7 @@ public struct TrainerMypageFeature {
     
     @Dependency(\.userUseCase) private var userUseCase: UserUseCase
     @Dependency(\.sessionStorageClient) private var sessionStorageClient
+    @Dependency(\.screenPerformanceMetricsRecorder) private var screenPerformanceMetricsRecorder
     
     public enum Action: Sendable, ViewAction {
         /// 뷰에서 발생한 액션을 처리합니다.
@@ -179,6 +180,7 @@ public struct TrainerMypageFeature {
                     }
                     
                 case .onAppear:
+                    screenPerformanceMetricsRecorder.mark(screen: "trainer_my_page", marker: "appear")
                     return .merge(
                         self.getAppPushNotificationAllowed(state: &state, tryToggle: false),
                         .send(.api(.myPageInfo))
@@ -216,6 +218,7 @@ public struct TrainerMypageFeature {
                     state.studentCount = activeCount
                     state.oldStudentCount = totalCount
                 }
+                screenPerformanceMetricsRecorder.mark(screen: "trainer_my_page", marker: "content_ready")
                 return .none
                 
             case .setPopUpStatus(let popUp):

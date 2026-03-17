@@ -44,6 +44,7 @@ public struct TraineeDietRecordDetailFeature {
     }
     
     @Dependency(\.traineeUseCase) private var traineeUseCase: TraineeUseCase
+    @Dependency(\.screenPerformanceMetricsRecorder) private var screenPerformanceMetricsRecorder
     
     public enum Action: Sendable, ViewAction {
         /// 뷰에서 발생한 액션을 처리합니다.
@@ -89,6 +90,7 @@ public struct TraineeDietRecordDetailFeature {
                     return .none
                     
                 case .onAppear:
+                    screenPerformanceMetricsRecorder.mark(screen: "trainee_diet_record_detail", marker: "appear")
                     return .send(.api(.getDietRecordDetail))
                 }
                 
@@ -107,6 +109,7 @@ public struct TraineeDietRecordDetailFeature {
                 state.dietType = .init(from: info.type ?? RecordType.diet(type: .breakfast))
                 state.dietDate = info.date
                 state.dietInfo = info.title
+                screenPerformanceMetricsRecorder.mark(screen: "trainee_diet_record_detail", marker: "content_ready")
                 return .none
                 
             case .setNavigating:

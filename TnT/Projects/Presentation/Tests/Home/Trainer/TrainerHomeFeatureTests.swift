@@ -35,6 +35,32 @@ final class TrainerHomeFeatureTests: XCTestCase {
 
         XCTAssertEqual(store.state.events, [existingDate: 2])
     }
+
+    func test_settingSessionList_recordsContentReadyMarker() async {
+        let fixedDate: Date = Date(timeIntervalSince1970: 1_737_072_000)
+        let metricsRecorder: ScreenPerformanceMetricsRecorderSpy = ScreenPerformanceMetricsRecorderSpy(now: fixedDate)
+        let sessions: GetDateSessionListEntity = .init(count: 0, date: "2025-01-17", lessons: [])
+        let store: TestStoreOf<TrainerHomeFeature> = TestStore(
+            initialState: TrainerHomeFeature.State()
+        ) {
+            TrainerHomeFeature()
+        } withDependencies: {
+            $0.screenPerformanceMetricsRecorder = metricsRecorder.recorder
+        }
+
+        await store.send(.view(.settingSessionList(sessions: sessions))) { state in
+            state.tappedsessionInfo = sessions
+        }
+
+        XCTAssertEqual(metricsRecorder.events(), [
+            .init(
+                screen: "trainer_home",
+                marker: "content_ready",
+                timestamp: fixedDate
+            )
+        ])
+    }
+
 }
 
 private struct StubTrainerHomeUseCase: TrainerUseCase {
@@ -119,7 +145,9 @@ extension TrainerHomeFeature.Action: @retroactive Equatable {
             return lhsView == rhsView
         case (.setNavigating(let lhsRoute), .setNavigating(let rhsRoute)):
             switch (lhsRoute, rhsRoute) {
-            case (.alarmPage, .alarmPage), (.trainerMakeInvitationCodePage, .trainerMakeInvitationCodePage), (.checkTrainerInvitationCode, .checkTrainerInvitationCode):
+            case (.alarmPage, .alarmPage),
+                (.trainerMakeInvitationCodePage, .trainerMakeInvitationCodePage),
+                (.checkTrainerInvitationCode, .checkTrainerInvitationCode):
                 return true
             case (.addPTSessionPage(let lhsDate), .addPTSessionPage(let rhsDate)):
                 return lhsDate == rhsDate
@@ -129,5 +157,33 @@ extension TrainerHomeFeature.Action: @retroactive Equatable {
         default:
             return false
         }
+    }
+}
+
+private final class ScreenPerformanceMetricsRecorderSpy: @unchecked Sendable {
+    private let lock: NSLock = NSLock()
+    private let fixedDate: Date
+    private var recordedEvents: [ScreenPerformanceMetricEvent] = []
+
+    init(now: Date) {
+        self.fixedDate = now
+    }
+
+    var recorder: ScreenPerformanceMetricsRecorder {
+        .init(now: { [fixedDate] in fixedDate }) { [weak self] event in
+            self?.record(event)
+        }
+    }
+
+    func record(_ event: ScreenPerformanceMetricEvent) {
+        lock.lock()
+        defer { lock.unlock() }
+        recordedEvents.append(event)
+    }
+
+    func events() -> [ScreenPerformanceMetricEvent] {
+        lock.lock()
+        defer { lock.unlock() }
+        return recordedEvents
     }
 }

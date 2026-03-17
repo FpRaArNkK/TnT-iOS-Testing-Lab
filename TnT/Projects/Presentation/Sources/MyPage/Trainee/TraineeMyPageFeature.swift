@@ -78,6 +78,7 @@ public struct TraineeMyPageFeature {
     
     @Dependency(\.userUseCase) private var userUseCase: UserUseCase
     @Dependency(\.sessionStorageClient) private var sessionStorageClient
+    @Dependency(\.screenPerformanceMetricsRecorder) private var screenPerformanceMetricsRecorder
     
     public enum Action: Sendable, ViewAction {
         /// 뷰에서 발생한 액션을 처리합니다.
@@ -212,6 +213,7 @@ public struct TraineeMyPageFeature {
                     }
                     
                 case .onAppear:
+                    screenPerformanceMetricsRecorder.mark(screen: "trainee_my_page", marker: "appear")
                     return .merge(
                         self.getAppPushNotificationAllowed(state: &state, tryToggle: false),
                         .send(.api(.myPageInfo))
@@ -246,6 +248,7 @@ public struct TraineeMyPageFeature {
                 state.$isConnected.withLock { $0 = myPageInfo.isConnected }
                 state.userName = myPageInfo.name
                 state.userImageUrl = myPageInfo.profileImageUrl
+                screenPerformanceMetricsRecorder.mark(screen: "trainee_my_page", marker: "content_ready")
                 return .none
             
             case .setPopUpStatus(let popUp):
