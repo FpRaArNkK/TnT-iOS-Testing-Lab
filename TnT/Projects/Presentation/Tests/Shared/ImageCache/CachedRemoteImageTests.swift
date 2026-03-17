@@ -36,6 +36,53 @@ final class CachedRemoteImageTests: XCTestCase {
         XCTAssertEqual(requestCount, 0)
     }
 
+    func test_image_recordsNetworkAndMemoryCacheMetrics() async throws {
+        let diskStore: FakeRemoteImageDiskStore = FakeRemoteImageDiskStore()
+        let fetcher: RemoteImageFetchRecorder = RemoteImageFetchRecorder(data: try makePNGData())
+        let metricsRecorder: RemoteImageMetricsRecorderSpy = RemoteImageMetricsRecorderSpy()
+        let sut: RemoteImagePipeline = makeSUT(
+            diskStore: diskStore,
+            fetcher: fetcher,
+            metricsRecorder: metricsRecorder.recorder
+        )
+        let url: URL = try makeURL()
+
+        _ = try await sut.image(for: url)
+        _ = try await sut.image(for: url)
+
+        let events: [RemoteImageMetricEvent] = metricsRecorder.events()
+        XCTAssertEqual(events.map(\.name), [
+            "image.cache.miss",
+            "image.request.success",
+            "image.cache.hit"
+        ])
+        XCTAssertEqual(events[1].attributes["cache.source"], "network")
+        XCTAssertEqual(events[1].attributes["response.body_bytes"], String(try makePNGData().count))
+        XCTAssertNotNil(events[1].attributes["duration_ms"])
+        XCTAssertEqual(events[2].attributes["cache.source"], "memory")
+        XCTAssertNotNil(events[2].attributes["duration_ms"])
+    }
+
+    func test_image_recordsDiskCacheMetricWithByteCount() async throws {
+        let cachedData: Data = try makePNGData()
+        let diskStore: FakeRemoteImageDiskStore = FakeRemoteImageDiskStore(data: cachedData)
+        let fetcher: RemoteImageFetchRecorder = RemoteImageFetchRecorder(data: Data("network".utf8))
+        let metricsRecorder: RemoteImageMetricsRecorderSpy = RemoteImageMetricsRecorderSpy()
+        let sut: RemoteImagePipeline = makeSUT(
+            diskStore: diskStore,
+            fetcher: fetcher,
+            metricsRecorder: metricsRecorder.recorder
+        )
+
+        _ = try await sut.image(for: try makeURL())
+
+        let events: [RemoteImageMetricEvent] = metricsRecorder.events()
+        XCTAssertEqual(events.map(\.name), ["image.cache.hit"])
+        XCTAssertEqual(events[0].attributes["cache.source"], "disk")
+        XCTAssertEqual(events[0].attributes["response.body_bytes"], String(cachedData.count))
+        XCTAssertNotNil(events[0].attributes["duration_ms"])
+    }
+
     func test_image_coalescesConcurrentSameURLRequests() async throws {
         let diskStore: FakeRemoteImageDiskStore = FakeRemoteImageDiskStore()
         let fetcher: RemoteImageFetchRecorder = RemoteImageFetchRecorder(
@@ -67,7 +114,8 @@ final class CachedRemoteImageTests: XCTestCase {
             _ = try await sut.image(for: firstURL)
             XCTFail("Expected cancelled image request")
         } catch is CancellationError {
-            XCTAssertEqual(await fetcher.requestCount(), 1)
+            let requestCount: Int = await fetcher.requestCount()
+            XCTAssertEqual(requestCount, 1)
         } catch {
             XCTFail("Expected CancellationError, got \(error)")
         }
@@ -206,12 +254,14 @@ private extension CachedRemoteImageTests {
         diskStore: FakeRemoteImageDiskStore,
         fetcher: RemoteImageFetchRecorder,
         maxDiskCacheAge: TimeInterval = 60 * 60 * 24 * 7,
-        maxDiskCacheBytes: Int = 100 * 1024 * 1024
+        maxDiskCacheBytes: Int = 100 * 1024 * 1024,
+        metricsRecorder: RemoteImageMetricsRecorder = .noop
     ) -> RemoteImagePipeline {
         RemoteImagePipeline(
             diskStore: diskStore.store,
             maxDiskCacheAge: maxDiskCacheAge,
             maxDiskCacheBytes: maxDiskCacheBytes,
+            metricsRecorder: metricsRecorder,
             fetchData: { url in
                 try await fetcher.fetch(url: url)
             }
@@ -316,5 +366,28 @@ private actor RemoteImageFetchRecorder {
 
     func requestedURLs() -> [URL] {
         urls
+    }
+}
+
+private final class RemoteImageMetricsRecorderSpy: @unchecked Sendable {
+    private let lock: NSLock = NSLock()
+    private var recordedEvents: [RemoteImageMetricEvent] = []
+
+    var recorder: RemoteImageMetricsRecorder {
+        .init { [weak self] event in
+            self?.record(event)
+        }
+    }
+
+    func record(_ event: RemoteImageMetricEvent) {
+        lock.lock()
+        defer { lock.unlock() }
+        recordedEvents.append(event)
+    }
+
+    func events() -> [RemoteImageMetricEvent] {
+        lock.lock()
+        defer { lock.unlock() }
+        return recordedEvents
     }
 }

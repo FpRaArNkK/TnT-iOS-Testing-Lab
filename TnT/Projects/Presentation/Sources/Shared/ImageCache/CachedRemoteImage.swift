@@ -17,6 +17,24 @@ enum CachedRemoteImagePhase {
     case failure(Error)
 }
 
+struct RemoteImageMetricEvent: Equatable, Sendable {
+    let name: String
+    let attributes: [String: String]
+}
+
+struct RemoteImageMetricsRecorder: Sendable {
+    let record: @Sendable (RemoteImageMetricEvent) -> Void
+
+    static let noop: RemoteImageMetricsRecorder = .init(record: { _ in })
+    static let performanceIfEnabled: RemoteImageMetricsRecorder = .init { event in
+        PerformanceMetricLog.emit(
+            kind: "image",
+            name: event.name,
+            attributes: event.attributes
+        )
+    }
+}
+
 struct CachedRemoteImage<Content: View>: View {
     private let url: URL?
     private let transaction: Transaction
@@ -68,13 +86,14 @@ private extension CachedRemoteImage {
 }
 
 actor RemoteImagePipeline {
-    static let shared: RemoteImagePipeline = .init()
+    static let shared: RemoteImagePipeline = .init(metricsRecorder: .performanceIfEnabled)
 
     private let memoryCache: NSCache<NSURL, UIImage>
     private let diskStore: RemoteImageDiskStore
     private let maxDiskCacheAge: TimeInterval
     private let maxDiskCacheBytes: Int
     private let now: @Sendable () -> Date
+    private let metricsRecorder: RemoteImageMetricsRecorder
     private let fetchData: @Sendable (URL) async throws -> (Data, URLResponse)
     private var inFlightTasks: [URL: Task<UIImage, Error>] = [:]
 
@@ -84,6 +103,7 @@ actor RemoteImagePipeline {
         maxDiskCacheAge: TimeInterval = 60 * 60 * 24 * 7,
         maxDiskCacheBytes: Int = 100 * 1024 * 1024,
         now: @escaping @Sendable () -> Date = { Date() },
+        metricsRecorder: RemoteImageMetricsRecorder = .noop,
         fetchData: @escaping @Sendable (URL) async throws -> (Data, URLResponse) = { url in
             try await URLSession.shared.data(from: url)
         }
@@ -95,20 +115,34 @@ actor RemoteImagePipeline {
         self.maxDiskCacheAge = maxDiskCacheAge
         self.maxDiskCacheBytes = maxDiskCacheBytes
         self.now = now
+        self.metricsRecorder = metricsRecorder
         self.fetchData = fetchData
     }
 
     func image(for url: URL) async throws -> UIImage {
+        let startedAt: Date = now()
+
         if let cachedImage: UIImage = memoryCache.object(forKey: url as NSURL) {
+            recordMetric(
+                name: "image.cache.hit",
+                attributes: [
+                    "cache.source": "memory",
+                    "duration_ms": durationMilliseconds(since: startedAt)
+                ]
+            )
             return cachedImage
         }
 
         if let task: Task<UIImage, Error> = inFlightTasks[url] {
+            recordMetric(
+                name: "image.request.coalesced",
+                attributes: ["cache.source": "in_flight"]
+            )
             return try await task.value
         }
 
         let task: Task<UIImage, Error> = Task {
-            try await loadImage(for: url)
+            try await loadImage(for: url, startedAt: startedAt)
         }
         inFlightTasks[url] = task
         defer { inFlightTasks[url] = nil }
@@ -118,7 +152,7 @@ actor RemoteImagePipeline {
 }
 
 private extension RemoteImagePipeline {
-    func loadImage(for url: URL) async throws -> UIImage {
+    func loadImage(for url: URL, startedAt: Date) async throws -> UIImage {
         if let data: Data = try? diskStore.data(
             for: url,
             maxAge: maxDiskCacheAge,
@@ -126,10 +160,27 @@ private extension RemoteImagePipeline {
         ) {
             if let image: UIImage = UIImage(data: data) {
                 memoryCache.setObject(image, forKey: url as NSURL, cost: memoryCost(for: image, fallbackData: data))
+                recordMetric(
+                    name: "image.cache.hit",
+                    attributes: [
+                        "cache.source": "disk",
+                        "response.body_bytes": String(data.count),
+                        "duration_ms": durationMilliseconds(since: startedAt)
+                    ]
+                )
                 return image
             }
             try? diskStore.removeData(for: url)
+            recordMetric(
+                name: "image.cache.invalid",
+                attributes: ["cache.source": "disk"]
+            )
         }
+
+        recordMetric(
+            name: "image.cache.miss",
+            attributes: ["cache.source": "memory_and_disk"]
+        )
 
         let (data, response): (Data, URLResponse) = try await fetchData(url)
         if let httpResponse: HTTPURLResponse = response as? HTTPURLResponse,
@@ -145,7 +196,19 @@ private extension RemoteImagePipeline {
         try? diskStore.save(data, for: url, now: now())
         try? diskStore.cleanup(maxAge: maxDiskCacheAge, maxSizeBytes: maxDiskCacheBytes, now: now())
         memoryCache.setObject(image, forKey: url as NSURL, cost: memoryCost(for: image, fallbackData: data))
+        recordMetric(
+            name: "image.request.success",
+            attributes: [
+                "cache.source": "network",
+                "response.body_bytes": String(data.count),
+                "duration_ms": durationMilliseconds(since: startedAt)
+            ]
+        )
         return image
+    }
+
+    func recordMetric(name: String, attributes: [String: String]) {
+        metricsRecorder.record(.init(name: name, attributes: attributes))
     }
 
     func memoryCost(for image: UIImage, fallbackData: Data) -> Int {
@@ -153,6 +216,11 @@ private extension RemoteImagePipeline {
             return fallbackData.count
         }
         return cgImage.bytesPerRow * cgImage.height
+    }
+
+    func durationMilliseconds(since startedAt: Date) -> String {
+        let elapsed: TimeInterval = max(0, now().timeIntervalSince(startedAt))
+        return String(Int(elapsed * 1_000))
     }
 }
 
