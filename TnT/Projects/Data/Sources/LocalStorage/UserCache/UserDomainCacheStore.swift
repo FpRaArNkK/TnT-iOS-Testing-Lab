@@ -19,12 +19,7 @@ protocol UserDomainCacheStoring: Sendable {
 actor UserDomainCacheStore: UserDomainCacheStoring {
     static let live: UserDomainCacheStore = .init()
 
-    private let fileManager: FileManager
-    private let baseDirectory: URL
-    private let encoder: JSONEncoder
-    private let decoder: JSONDecoder
-    private let maxEntryCount: Int
-    private let maxSnapshotAge: TimeInterval
+    private let cacheEngine: DomainCacheEngine
     private let now: @Sendable () -> Date
 
     init(
@@ -34,28 +29,29 @@ actor UserDomainCacheStore: UserDomainCacheStoring {
         maxSnapshotAge: TimeInterval = 60 * 60 * 24,
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
-        self.fileManager = fileManager
-        self.baseDirectory = baseDirectory
+        let resolvedBaseDirectory: URL = baseDirectory
             ?? fileManager.urls(for: .cachesDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
-        self.maxEntryCount = maxEntryCount
-        self.maxSnapshotAge = maxSnapshotAge
+        self.cacheEngine = DomainCacheEngine(
+            policy: .init(
+                directoryName: "UserDomainCache",
+                maxEntryCount: maxEntryCount,
+                maxSnapshotAge: maxSnapshotAge
+            ),
+            storage: JSONFileDomainSnapshotStore(
+                fileManager: fileManager,
+                baseDirectory: resolvedBaseDirectory
+            ),
+            now: now
+        )
         self.now = now
-
-        let encoder: JSONEncoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        self.encoder = encoder
-
-        let decoder: JSONDecoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        self.decoder = decoder
     }
 
     func loadMyPageInfo(
         namespace: String,
         maxAge: TimeInterval?
     ) async throws -> UserMyPageEntity? {
-        let snapshot: CachedUserMyPageSnapshot? = try loadSnapshot(
+        let snapshot: CachedUserMyPageSnapshot? = try await loadSnapshot(
             key: .myPageInfo(namespace: namespace),
             maxAge: maxAge
         )
@@ -66,147 +62,53 @@ actor UserDomainCacheStore: UserDomainCacheStoring {
         _ entity: UserMyPageEntity,
         namespace: String
     ) async throws {
-        try saveSnapshot(
+        try await saveSnapshot(
             CachedUserMyPageSnapshot(savedAt: now(), entity: entity),
             key: .myPageInfo(namespace: namespace)
         )
     }
 
     func clear(namespace: String) async throws {
-        let directory: URL = cacheDirectory
-        guard fileManager.fileExists(atPath: directory.path) else { return }
-
-        let fileURLs: [URL] = try fileManager.contentsOfDirectory(
-            at: directory,
-            includingPropertiesForKeys: nil
-        )
-        let prefix: String = "\(safeComponent(namespace))__"
-
-        for fileURL in fileURLs where fileURL.lastPathComponent.hasPrefix(prefix) {
-            try fileManager.removeItem(at: fileURL)
-        }
+        try await cacheEngine.clear(namespace: namespace)
     }
 }
 
 private extension UserDomainCacheStore {
-    var cacheDirectory: URL {
-        baseDirectory
-            .appendingPathComponent("UserDomainCache", isDirectory: true)
-    }
-
     func loadSnapshot<T: UserCacheSnapshot>(
         key: UserDomainCacheKey,
         maxAge: TimeInterval?
-    ) throws -> T? {
-        let fileURL: URL = fileURL(for: key)
-        guard fileManager.fileExists(atPath: fileURL.path) else { return nil }
-
-        let data: Data = try Data(contentsOf: fileURL)
-        let snapshot: T = try decoder.decode(T.self, from: data)
-        guard snapshot.isFresh(maxAge: maxAge, now: now()) else { return nil }
-        return snapshot
+    ) async throws -> T? {
+        let result: DomainCacheReadResult<T> = try await cacheEngine.loadSnapshot(
+            T.self,
+            key: key.domainCacheKey,
+            maxAge: maxAge
+        )
+        return result.freshSnapshot
     }
 
     func saveSnapshot<T: UserCacheSnapshot>(
         _ snapshot: T,
         key: UserDomainCacheKey
-    ) throws {
-        try fileManager.createDirectory(
-            at: cacheDirectory,
-            withIntermediateDirectories: true
-        )
-
-        let data: Data = try encoder.encode(snapshot)
-        try data.write(to: fileURL(for: key), options: .atomic)
-        try cleanup(namespace: key.namespace)
-    }
-
-    func fileURL(for key: UserDomainCacheKey) -> URL {
-        cacheDirectory.appendingPathComponent(key.fileName)
-    }
-
-    func cleanup(namespace: String) throws {
-        let directory: URL = cacheDirectory
-        guard fileManager.fileExists(atPath: directory.path) else { return }
-
-        let prefix: String = "\(safeComponent(namespace))__"
-        let fileURLs: [URL] = try fileManager.contentsOfDirectory(
-            at: directory,
-            includingPropertiesForKeys: nil
-        )
-
-        var candidates: [(url: URL, savedAt: Date)] = []
-        for fileURL in fileURLs where fileURL.lastPathComponent.hasPrefix(prefix) {
-            guard let data: Data = try? Data(contentsOf: fileURL),
-                  let metadata: CachedUserSnapshotMetadata = try? decoder.decode(CachedUserSnapshotMetadata.self, from: data) else {
-                try fileManager.removeItem(at: fileURL)
-                continue
-            }
-
-            guard now().timeIntervalSince(metadata.savedAt) <= maxSnapshotAge else {
-                try fileManager.removeItem(at: fileURL)
-                continue
-            }
-
-            candidates.append((fileURL, metadata.savedAt))
-        }
-
-        let allowedEntryCount: Int = max(0, maxEntryCount)
-        guard candidates.count > allowedEntryCount else { return }
-
-        let expiredByCapacity: [(url: URL, savedAt: Date)] = Array(candidates
-            .sorted { $0.savedAt < $1.savedAt }
-            .prefix(candidates.count - allowedEntryCount))
-
-        for candidate in expiredByCapacity {
-            try fileManager.removeItem(at: candidate.url)
-        }
+    ) async throws {
+        try await cacheEngine.saveSnapshot(snapshot, key: key.domainCacheKey)
     }
 }
 
 private enum UserDomainCacheKey {
     case myPageInfo(namespace: String)
 
-    var namespace: String {
+    var domainCacheKey: DomainCacheKey {
         switch self {
         case .myPageInfo(let namespace):
-            return namespace
-        }
-    }
-
-    var fileName: String {
-        switch self {
-        case .myPageInfo(let namespace):
-            return [
-                safeComponent(namespace),
-                "my-page-info"
-            ].joined(separator: "__") + ".json"
+            return .init(
+                namespace: namespace,
+                components: ["my-page-info"]
+            )
         }
     }
 }
 
-private func safeComponent(_ value: String) -> String {
-    Data(value.utf8)
-        .base64EncodedString()
-        .replacingOccurrences(of: "/", with: "_")
-        .replacingOccurrences(of: "+", with: "-")
-        .replacingOccurrences(of: "=", with: "")
-}
-
-private protocol UserCacheSnapshot: Codable {
-    var savedAt: Date { get }
-}
-
-private extension UserCacheSnapshot {
-    func isFresh(maxAge: TimeInterval?, now: Date) -> Bool {
-        guard let maxAge else { return true }
-        return now.timeIntervalSince(savedAt) <= maxAge
-    }
-}
-
-private struct CachedUserSnapshotMetadata: Decodable {
-    let savedAt: Date
-}
+private typealias UserCacheSnapshot = DomainCacheSnapshot
 
 private struct CachedUserMyPageSnapshot: UserCacheSnapshot {
     let savedAt: Date

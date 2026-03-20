@@ -11,13 +11,30 @@ import Foundation
 import Domain
 
 protocol TrainerDomainCacheStoring: Sendable {
-    func loadMonthlyLessonList(namespace: String, year: Int, month: Int, maxAge: TimeInterval?) async throws -> [DailyLessonCountEntity]?
-    func saveMonthlyLessonList(_ lessons: [DailyLessonCountEntity], namespace: String, year: Int, month: Int) async throws
+    func loadMonthlyLessonList(
+        namespace: String,
+        year: Int,
+        month: Int,
+        maxAge: TimeInterval?
+    ) async throws -> [DailyLessonCountEntity]?
+    func saveMonthlyLessonList(
+        _ lessons: [DailyLessonCountEntity],
+        namespace: String,
+        year: Int,
+        month: Int
+    ) async throws
 
-    func loadDateSessionList(namespace: String, date: String, maxAge: TimeInterval?) async throws -> GetDateSessionListEntity?
+    func loadDateSessionList(
+        namespace: String,
+        date: String,
+        maxAge: TimeInterval?
+    ) async throws -> GetDateSessionListEntity?
     func saveDateSessionList(_ entity: GetDateSessionListEntity, namespace: String, date: String) async throws
 
-    func loadActiveTraineesList(namespace: String, maxAge: TimeInterval?) async throws -> GetActiveTraineesListResEntity?
+    func loadActiveTraineesList(
+        namespace: String,
+        maxAge: TimeInterval?
+    ) async throws -> GetActiveTraineesListResEntity?
     func saveActiveTraineesList(_ entity: GetActiveTraineesListResEntity, namespace: String) async throws
 
     func loadConnectedTraineeInfo(
@@ -26,7 +43,12 @@ protocol TrainerDomainCacheStoring: Sendable {
         traineeId: Int64,
         maxAge: TimeInterval?
     ) async throws -> ConnectedTraineeInfoEntity?
-    func saveConnectedTraineeInfo(_ entity: ConnectedTraineeInfoEntity, namespace: String, trainerId: Int64, traineeId: Int64) async throws
+    func saveConnectedTraineeInfo(
+        _ entity: ConnectedTraineeInfoEntity,
+        namespace: String,
+        trainerId: Int64,
+        traineeId: Int64
+    ) async throws
 
     func clear(namespace: String) async throws
 }
@@ -34,12 +56,7 @@ protocol TrainerDomainCacheStoring: Sendable {
 actor TrainerDomainCacheStore: TrainerDomainCacheStoring {
     static let live: TrainerDomainCacheStore = .init()
 
-    private let fileManager: FileManager
-    private let baseDirectory: URL
-    private let encoder: JSONEncoder
-    private let decoder: JSONDecoder
-    private let maxEntryCount: Int
-    private let maxSnapshotAge: TimeInterval
+    private let cacheEngine: DomainCacheEngine
     private let now: @Sendable () -> Date
 
     init(
@@ -49,21 +66,22 @@ actor TrainerDomainCacheStore: TrainerDomainCacheStoring {
         maxSnapshotAge: TimeInterval = 60 * 60 * 24,
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
-        self.fileManager = fileManager
-        self.baseDirectory = baseDirectory
+        let resolvedBaseDirectory: URL = baseDirectory
             ?? fileManager.urls(for: .cachesDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
-        self.maxEntryCount = maxEntryCount
-        self.maxSnapshotAge = maxSnapshotAge
+        self.cacheEngine = DomainCacheEngine(
+            policy: .init(
+                directoryName: "TrainerDomainCache",
+                maxEntryCount: maxEntryCount,
+                maxSnapshotAge: maxSnapshotAge
+            ),
+            storage: JSONFileDomainSnapshotStore(
+                fileManager: fileManager,
+                baseDirectory: resolvedBaseDirectory
+            ),
+            now: now
+        )
         self.now = now
-
-        let encoder: JSONEncoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        self.encoder = encoder
-
-        let decoder: JSONDecoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        self.decoder = decoder
     }
 
     func loadMonthlyLessonList(
@@ -72,7 +90,7 @@ actor TrainerDomainCacheStore: TrainerDomainCacheStoring {
         month: Int,
         maxAge: TimeInterval?
     ) async throws -> [DailyLessonCountEntity]? {
-        let snapshot: CachedMonthlyLessonListSnapshot? = try loadSnapshot(
+        let snapshot: CachedMonthlyLessonListSnapshot? = try await loadSnapshot(
             key: .monthlyLessonList(namespace: namespace, year: year, month: month),
             maxAge: maxAge
         )
@@ -85,7 +103,7 @@ actor TrainerDomainCacheStore: TrainerDomainCacheStoring {
         year: Int,
         month: Int
     ) async throws {
-        try saveSnapshot(
+        try await saveSnapshot(
             CachedMonthlyLessonListSnapshot(savedAt: now(), lessons: lessons),
             key: .monthlyLessonList(namespace: namespace, year: year, month: month)
         )
@@ -96,7 +114,7 @@ actor TrainerDomainCacheStore: TrainerDomainCacheStoring {
         date: String,
         maxAge: TimeInterval?
     ) async throws -> GetDateSessionListEntity? {
-        let snapshot: CachedDateSessionListSnapshot? = try loadSnapshot(
+        let snapshot: CachedDateSessionListSnapshot? = try await loadSnapshot(
             key: .dateSessionList(namespace: namespace, date: date),
             maxAge: maxAge
         )
@@ -108,7 +126,7 @@ actor TrainerDomainCacheStore: TrainerDomainCacheStoring {
         namespace: String,
         date: String
     ) async throws {
-        try saveSnapshot(
+        try await saveSnapshot(
             CachedDateSessionListSnapshot(savedAt: now(), entity: entity),
             key: .dateSessionList(namespace: namespace, date: date)
         )
@@ -118,7 +136,7 @@ actor TrainerDomainCacheStore: TrainerDomainCacheStoring {
         namespace: String,
         maxAge: TimeInterval?
     ) async throws -> GetActiveTraineesListResEntity? {
-        let snapshot: CachedActiveTraineesListSnapshot? = try loadSnapshot(
+        let snapshot: CachedActiveTraineesListSnapshot? = try await loadSnapshot(
             key: .activeTraineesList(namespace: namespace),
             maxAge: maxAge
         )
@@ -129,7 +147,7 @@ actor TrainerDomainCacheStore: TrainerDomainCacheStoring {
         _ entity: GetActiveTraineesListResEntity,
         namespace: String
     ) async throws {
-        try saveSnapshot(
+        try await saveSnapshot(
             CachedActiveTraineesListSnapshot(savedAt: now(), entity: entity),
             key: .activeTraineesList(namespace: namespace)
         )
@@ -141,7 +159,7 @@ actor TrainerDomainCacheStore: TrainerDomainCacheStoring {
         traineeId: Int64,
         maxAge: TimeInterval?
     ) async throws -> ConnectedTraineeInfoEntity? {
-        let snapshot: CachedConnectedTraineeInfoSnapshot? = try loadSnapshot(
+        let snapshot: CachedConnectedTraineeInfoSnapshot? = try await loadSnapshot(
             key: .connectedTraineeInfo(namespace: namespace, trainerId: trainerId, traineeId: traineeId),
             maxAge: maxAge
         )
@@ -154,101 +172,35 @@ actor TrainerDomainCacheStore: TrainerDomainCacheStoring {
         trainerId: Int64,
         traineeId: Int64
     ) async throws {
-        try saveSnapshot(
+        try await saveSnapshot(
             CachedConnectedTraineeInfoSnapshot(savedAt: now(), entity: entity),
             key: .connectedTraineeInfo(namespace: namespace, trainerId: trainerId, traineeId: traineeId)
         )
     }
 
     func clear(namespace: String) async throws {
-        let directory: URL = cacheDirectory
-        guard fileManager.fileExists(atPath: directory.path) else { return }
-
-        let fileURLs: [URL] = try fileManager.contentsOfDirectory(
-            at: directory,
-            includingPropertiesForKeys: nil
-        )
-        let prefix: String = "\(safeComponent(namespace))__"
-
-        for fileURL in fileURLs where fileURL.lastPathComponent.hasPrefix(prefix) {
-            try fileManager.removeItem(at: fileURL)
-        }
+        try await cacheEngine.clear(namespace: namespace)
     }
 }
 
 private extension TrainerDomainCacheStore {
-    var cacheDirectory: URL {
-        baseDirectory
-            .appendingPathComponent("TrainerDomainCache", isDirectory: true)
-    }
-
     func loadSnapshot<T: TrainerCacheSnapshot>(
         key: TrainerDomainCacheKey,
         maxAge: TimeInterval?
-    ) throws -> T? {
-        let fileURL: URL = fileURL(for: key)
-        guard fileManager.fileExists(atPath: fileURL.path) else { return nil }
-
-        let data: Data = try Data(contentsOf: fileURL)
-        let snapshot: T = try decoder.decode(T.self, from: data)
-        guard snapshot.isFresh(maxAge: maxAge, now: now()) else { return nil }
-        return snapshot
+    ) async throws -> T? {
+        let result: DomainCacheReadResult<T> = try await cacheEngine.loadSnapshot(
+            T.self,
+            key: key.domainCacheKey,
+            maxAge: maxAge
+        )
+        return result.freshSnapshot
     }
 
     func saveSnapshot<T: TrainerCacheSnapshot>(
         _ snapshot: T,
         key: TrainerDomainCacheKey
-    ) throws {
-        try fileManager.createDirectory(
-            at: cacheDirectory,
-            withIntermediateDirectories: true
-        )
-
-        let data: Data = try encoder.encode(snapshot)
-        try data.write(to: fileURL(for: key), options: .atomic)
-        try cleanup(namespace: key.namespace)
-    }
-
-    func fileURL(for key: TrainerDomainCacheKey) -> URL {
-        cacheDirectory.appendingPathComponent(key.fileName)
-    }
-
-    func cleanup(namespace: String) throws {
-        let directory: URL = cacheDirectory
-        guard fileManager.fileExists(atPath: directory.path) else { return }
-
-        let prefix: String = "\(safeComponent(namespace))__"
-        let fileURLs: [URL] = try fileManager.contentsOfDirectory(
-            at: directory,
-            includingPropertiesForKeys: nil
-        )
-
-        var candidates: [(url: URL, savedAt: Date)] = []
-        for fileURL in fileURLs where fileURL.lastPathComponent.hasPrefix(prefix) {
-            guard let data: Data = try? Data(contentsOf: fileURL),
-                  let metadata: CachedSnapshotMetadata = try? decoder.decode(CachedSnapshotMetadata.self, from: data) else {
-                try fileManager.removeItem(at: fileURL)
-                continue
-            }
-
-            guard now().timeIntervalSince(metadata.savedAt) <= maxSnapshotAge else {
-                try fileManager.removeItem(at: fileURL)
-                continue
-            }
-
-            candidates.append((fileURL, metadata.savedAt))
-        }
-
-        let allowedEntryCount: Int = max(0, maxEntryCount)
-        guard candidates.count > allowedEntryCount else { return }
-
-        let expiredByCapacity: [(url: URL, savedAt: Date)] = Array(candidates
-            .sorted { $0.savedAt < $1.savedAt }
-            .prefix(candidates.count - allowedEntryCount))
-
-        for candidate in expiredByCapacity {
-            try fileManager.removeItem(at: candidate.url)
-        }
+    ) async throws {
+        try await cacheEngine.saveSnapshot(snapshot, key: key.domainCacheKey)
     }
 }
 
@@ -258,72 +210,47 @@ private enum TrainerDomainCacheKey {
     case activeTraineesList(namespace: String)
     case connectedTraineeInfo(namespace: String, trainerId: Int64, traineeId: Int64)
 
-    var namespace: String {
-        switch self {
-        case .monthlyLessonList(let namespace, _, _),
-             .dateSessionList(let namespace, _),
-             .activeTraineesList(let namespace),
-             .connectedTraineeInfo(let namespace, _, _):
-            return namespace
-        }
-    }
-
-    var fileName: String {
+    var domainCacheKey: DomainCacheKey {
         switch self {
         case .monthlyLessonList(let namespace, let year, let month):
-            return [
-                safeComponent(namespace),
-                "monthly-lesson-list",
-                String(year),
-                String(month)
-            ].joined(separator: "__") + ".json"
+            return .init(
+                namespace: namespace,
+                components: [
+                    "monthly-lesson-list",
+                    String(year),
+                    String(month)
+                ]
+            )
 
         case .dateSessionList(let namespace, let date):
-            return [
-                safeComponent(namespace),
-                "date-session-list",
-                safeComponent(date)
-            ].joined(separator: "__") + ".json"
+            return .init(
+                namespace: namespace,
+                components: [
+                    "date-session-list",
+                    DomainCacheKey.safeComponent(date)
+                ]
+            )
 
         case .activeTraineesList(let namespace):
-            return [
-                safeComponent(namespace),
-                "active-trainees-list"
-            ].joined(separator: "__") + ".json"
+            return .init(
+                namespace: namespace,
+                components: ["active-trainees-list"]
+            )
 
         case .connectedTraineeInfo(let namespace, let trainerId, let traineeId):
-            return [
-                safeComponent(namespace),
-                "connected-trainee-info",
-                String(trainerId),
-                String(traineeId)
-            ].joined(separator: "__") + ".json"
+            return .init(
+                namespace: namespace,
+                components: [
+                    "connected-trainee-info",
+                    String(trainerId),
+                    String(traineeId)
+                ]
+            )
         }
     }
 }
 
-private func safeComponent(_ value: String) -> String {
-    Data(value.utf8)
-        .base64EncodedString()
-        .replacingOccurrences(of: "/", with: "_")
-        .replacingOccurrences(of: "+", with: "-")
-        .replacingOccurrences(of: "=", with: "")
-}
-
-private protocol TrainerCacheSnapshot: Codable {
-    var savedAt: Date { get }
-}
-
-private extension TrainerCacheSnapshot {
-    func isFresh(maxAge: TimeInterval?, now: Date) -> Bool {
-        guard let maxAge else { return true }
-        return now.timeIntervalSince(savedAt) <= maxAge
-    }
-}
-
-private struct CachedSnapshotMetadata: Decodable {
-    let savedAt: Date
-}
+private typealias TrainerCacheSnapshot = DomainCacheSnapshot
 
 private struct CachedMonthlyLessonListSnapshot: TrainerCacheSnapshot {
     let savedAt: Date

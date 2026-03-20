@@ -11,13 +11,26 @@ import Foundation
 import Domain
 
 protocol TraineeDomainCacheStoring: Sendable {
-    func loadActiveDateList(namespace: String, startDate: String, endDate: String, maxAge: TimeInterval?) async throws -> [Date]?
+    func loadActiveDateList(
+        namespace: String,
+        startDate: String,
+        endDate: String,
+        maxAge: TimeInterval?
+    ) async throws -> [Date]?
     func saveActiveDateList(_ dates: [Date], namespace: String, startDate: String, endDate: String) async throws
 
-    func loadActiveDateDetail(namespace: String, date: String, maxAge: TimeInterval?) async throws -> TraineeActiveDateDetailEntity?
+    func loadActiveDateDetail(
+        namespace: String,
+        date: String,
+        maxAge: TimeInterval?
+    ) async throws -> TraineeActiveDateDetailEntity?
     func saveActiveDateDetail(_ entity: TraineeActiveDateDetailEntity, namespace: String, date: String) async throws
 
-    func loadDietRecordDetail(namespace: String, dietId: Int, maxAge: TimeInterval?) async throws -> RecordListItemEntity?
+    func loadDietRecordDetail(
+        namespace: String,
+        dietId: Int,
+        maxAge: TimeInterval?
+    ) async throws -> RecordListItemEntity?
     func saveDietRecordDetail(_ entity: RecordListItemEntity, namespace: String, dietId: Int) async throws
 
     func clear(namespace: String) async throws
@@ -26,12 +39,7 @@ protocol TraineeDomainCacheStoring: Sendable {
 actor TraineeDomainCacheStore: TraineeDomainCacheStoring {
     static let live: TraineeDomainCacheStore = .init()
 
-    private let fileManager: FileManager
-    private let baseDirectory: URL
-    private let encoder: JSONEncoder
-    private let decoder: JSONDecoder
-    private let maxEntryCount: Int
-    private let maxSnapshotAge: TimeInterval
+    private let cacheEngine: DomainCacheEngine
     private let now: @Sendable () -> Date
 
     init(
@@ -41,21 +49,22 @@ actor TraineeDomainCacheStore: TraineeDomainCacheStoring {
         maxSnapshotAge: TimeInterval = 60 * 60 * 24,
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
-        self.fileManager = fileManager
-        self.baseDirectory = baseDirectory
+        let resolvedBaseDirectory: URL = baseDirectory
             ?? fileManager.urls(for: .cachesDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
-        self.maxEntryCount = maxEntryCount
-        self.maxSnapshotAge = maxSnapshotAge
+        self.cacheEngine = DomainCacheEngine(
+            policy: .init(
+                directoryName: "TraineeDomainCache",
+                maxEntryCount: maxEntryCount,
+                maxSnapshotAge: maxSnapshotAge
+            ),
+            storage: JSONFileDomainSnapshotStore(
+                fileManager: fileManager,
+                baseDirectory: resolvedBaseDirectory
+            ),
+            now: now
+        )
         self.now = now
-
-        let encoder: JSONEncoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        self.encoder = encoder
-
-        let decoder: JSONDecoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        self.decoder = decoder
     }
 
     func loadActiveDateList(
@@ -64,7 +73,7 @@ actor TraineeDomainCacheStore: TraineeDomainCacheStoring {
         endDate: String,
         maxAge: TimeInterval?
     ) async throws -> [Date]? {
-        let snapshot: CachedActiveDateListSnapshot? = try loadSnapshot(
+        let snapshot: CachedActiveDateListSnapshot? = try await loadSnapshot(
             key: .activeDateList(namespace: namespace, startDate: startDate, endDate: endDate),
             maxAge: maxAge
         )
@@ -78,7 +87,7 @@ actor TraineeDomainCacheStore: TraineeDomainCacheStoring {
         startDate: String,
         endDate: String
     ) async throws {
-        try saveSnapshot(
+        try await saveSnapshot(
             CachedActiveDateListSnapshot(
                 savedAt: now(),
                 dates: dates.map { $0.toString(format: .yyyyMMdd) }
@@ -92,7 +101,7 @@ actor TraineeDomainCacheStore: TraineeDomainCacheStoring {
         date: String,
         maxAge: TimeInterval?
     ) async throws -> TraineeActiveDateDetailEntity? {
-        let snapshot: CachedActiveDateDetailSnapshot? = try loadSnapshot(
+        let snapshot: CachedActiveDateDetailSnapshot? = try await loadSnapshot(
             key: .activeDateDetail(namespace: namespace, date: date),
             maxAge: maxAge
         )
@@ -104,7 +113,7 @@ actor TraineeDomainCacheStore: TraineeDomainCacheStoring {
         namespace: String,
         date: String
     ) async throws {
-        try saveSnapshot(
+        try await saveSnapshot(
             CachedActiveDateDetailSnapshot(savedAt: now(), entity: entity),
             key: .activeDateDetail(namespace: namespace, date: date)
         )
@@ -115,7 +124,7 @@ actor TraineeDomainCacheStore: TraineeDomainCacheStoring {
         dietId: Int,
         maxAge: TimeInterval?
     ) async throws -> RecordListItemEntity? {
-        let snapshot: CachedRecordListItemSnapshot? = try loadSnapshot(
+        let snapshot: CachedRecordListItemSnapshot? = try await loadSnapshot(
             key: .dietRecordDetail(namespace: namespace, dietId: dietId),
             maxAge: maxAge
         )
@@ -127,101 +136,35 @@ actor TraineeDomainCacheStore: TraineeDomainCacheStoring {
         namespace: String,
         dietId: Int
     ) async throws {
-        try saveSnapshot(
+        try await saveSnapshot(
             CachedRecordListItemSnapshot(savedAt: now(), entity: entity),
             key: .dietRecordDetail(namespace: namespace, dietId: dietId)
         )
     }
 
     func clear(namespace: String) async throws {
-        let directory: URL = cacheDirectory
-        guard fileManager.fileExists(atPath: directory.path) else { return }
-
-        let fileURLs: [URL] = try fileManager.contentsOfDirectory(
-            at: directory,
-            includingPropertiesForKeys: nil
-        )
-        let prefix: String = "\(safeComponent(namespace))__"
-
-        for fileURL in fileURLs where fileURL.lastPathComponent.hasPrefix(prefix) {
-            try fileManager.removeItem(at: fileURL)
-        }
+        try await cacheEngine.clear(namespace: namespace)
     }
 }
 
 private extension TraineeDomainCacheStore {
-    var cacheDirectory: URL {
-        baseDirectory
-            .appendingPathComponent("TraineeDomainCache", isDirectory: true)
-    }
-
     func loadSnapshot<T: CacheSnapshot>(
         key: TraineeDomainCacheKey,
         maxAge: TimeInterval?
-    ) throws -> T? {
-        let fileURL: URL = fileURL(for: key)
-        guard fileManager.fileExists(atPath: fileURL.path) else { return nil }
-
-        let data: Data = try Data(contentsOf: fileURL)
-        let snapshot: T = try decoder.decode(T.self, from: data)
-        guard snapshot.isFresh(maxAge: maxAge, now: now()) else { return nil }
-        return snapshot
+    ) async throws -> T? {
+        let result: DomainCacheReadResult<T> = try await cacheEngine.loadSnapshot(
+            T.self,
+            key: key.domainCacheKey,
+            maxAge: maxAge
+        )
+        return result.freshSnapshot
     }
 
     func saveSnapshot<T: CacheSnapshot>(
         _ snapshot: T,
         key: TraineeDomainCacheKey
-    ) throws {
-        try fileManager.createDirectory(
-            at: cacheDirectory,
-            withIntermediateDirectories: true
-        )
-
-        let data: Data = try encoder.encode(snapshot)
-        try data.write(to: fileURL(for: key), options: .atomic)
-        try cleanup(namespace: key.namespace)
-    }
-
-    func fileURL(for key: TraineeDomainCacheKey) -> URL {
-        cacheDirectory.appendingPathComponent(key.fileName)
-    }
-
-    func cleanup(namespace: String) throws {
-        let directory: URL = cacheDirectory
-        guard fileManager.fileExists(atPath: directory.path) else { return }
-
-        let prefix: String = "\(safeComponent(namespace))__"
-        let fileURLs: [URL] = try fileManager.contentsOfDirectory(
-            at: directory,
-            includingPropertiesForKeys: nil
-        )
-
-        var candidates: [(url: URL, savedAt: Date)] = []
-        for fileURL in fileURLs where fileURL.lastPathComponent.hasPrefix(prefix) {
-            guard let data: Data = try? Data(contentsOf: fileURL),
-                  let metadata: CachedSnapshotMetadata = try? decoder.decode(CachedSnapshotMetadata.self, from: data) else {
-                try fileManager.removeItem(at: fileURL)
-                continue
-            }
-
-            guard now().timeIntervalSince(metadata.savedAt) <= maxSnapshotAge else {
-                try fileManager.removeItem(at: fileURL)
-                continue
-            }
-
-            candidates.append((fileURL, metadata.savedAt))
-        }
-
-        let allowedEntryCount: Int = max(0, maxEntryCount)
-        guard candidates.count > allowedEntryCount else { return }
-
-        let expiredByCapacity: [(url: URL, savedAt: Date)] = Array(candidates
-            .sorted { $0.savedAt < $1.savedAt }
-            .prefix(candidates.count - allowedEntryCount))
-
-        for candidate in expiredByCapacity {
-            try fileManager.removeItem(at: candidate.url)
-        }
+    ) async throws {
+        try await cacheEngine.saveSnapshot(snapshot, key: key.domainCacheKey)
     }
 }
 
@@ -230,64 +173,40 @@ private enum TraineeDomainCacheKey {
     case activeDateDetail(namespace: String, date: String)
     case dietRecordDetail(namespace: String, dietId: Int)
 
-    var namespace: String {
-        switch self {
-        case .activeDateList(let namespace, _, _),
-             .activeDateDetail(let namespace, _),
-             .dietRecordDetail(let namespace, _):
-            return namespace
-        }
-    }
-
-    var fileName: String {
+    var domainCacheKey: DomainCacheKey {
         switch self {
         case .activeDateList(let namespace, let startDate, let endDate):
-            return [
-                safeComponent(namespace),
-                "active-date-list",
-                safeComponent(startDate),
-                safeComponent(endDate)
-            ].joined(separator: "__") + ".json"
+            return .init(
+                namespace: namespace,
+                components: [
+                    "active-date-list",
+                    DomainCacheKey.safeComponent(startDate),
+                    DomainCacheKey.safeComponent(endDate)
+                ]
+            )
 
         case .activeDateDetail(let namespace, let date):
-            return [
-                safeComponent(namespace),
-                "active-date-detail",
-                safeComponent(date)
-            ].joined(separator: "__") + ".json"
+            return .init(
+                namespace: namespace,
+                components: [
+                    "active-date-detail",
+                    DomainCacheKey.safeComponent(date)
+                ]
+            )
 
         case .dietRecordDetail(let namespace, let dietId):
-            return [
-                safeComponent(namespace),
-                "diet-record-detail",
-                String(dietId)
-            ].joined(separator: "__") + ".json"
+            return .init(
+                namespace: namespace,
+                components: [
+                    "diet-record-detail",
+                    String(dietId)
+                ]
+            )
         }
     }
 }
 
-private func safeComponent(_ value: String) -> String {
-    Data(value.utf8)
-        .base64EncodedString()
-        .replacingOccurrences(of: "/", with: "_")
-        .replacingOccurrences(of: "+", with: "-")
-        .replacingOccurrences(of: "=", with: "")
-}
-
-private protocol CacheSnapshot: Codable {
-    var savedAt: Date { get }
-}
-
-private extension CacheSnapshot {
-    func isFresh(maxAge: TimeInterval?, now: Date) -> Bool {
-        guard let maxAge else { return true }
-        return now.timeIntervalSince(savedAt) <= maxAge
-    }
-}
-
-private struct CachedSnapshotMetadata: Decodable {
-    let savedAt: Date
-}
+private typealias CacheSnapshot = DomainCacheSnapshot
 
 private struct CachedActiveDateListSnapshot: CacheSnapshot {
     let savedAt: Date
