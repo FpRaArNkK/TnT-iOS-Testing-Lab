@@ -142,6 +142,30 @@ final class UserRepositoryCacheTests: XCTestCase {
         XCTAssertEqual(savedMyPageInfo?.name, "network")
     }
 
+    func test_c8_getMyPageInfo_refreshesNetworkWhenSnapshotIsPastFreshTTL() async throws {
+        let cacheStore: FakeUserDomainCacheStore = FakeUserDomainCacheStore()
+        await cacheStore.setMyPageInfo(makeMyPageEntity(name: "expired-fresh"), age: (60 * 5) + 1)
+        let networkService: CacheFakeUserNetworkService = CacheFakeUserNetworkService(
+            myPageInfoResultData: makeMyPageResponseData(name: "network")
+        )
+        let metricsRecorder: RepositoryCacheMetricsRecorderSpy = RepositoryCacheMetricsRecorderSpy()
+        let sut: UserRepositoryImpl = makeSUT(
+            networkService: networkService,
+            cacheStore: cacheStore,
+            cacheMetricsRecorder: metricsRecorder.recorder
+        )
+
+        let result: UserMyPageEntity = try await sut.getMyPageInfo()
+        let myPageMaxAgeCalls: [TimeInterval?] = await cacheStore.myPageMaxAgeCalls()
+        let events: [RepositoryCacheMetricEvent] = metricsRecorder.events()
+
+        XCTAssertEqual(result.name, "network")
+        XCTAssertEqual(networkService.requestedPaths, ["/members"])
+        XCTAssertEqual(myPageMaxAgeCalls, [60 * 5])
+        XCTAssertEqual(events.map(\.outcome), ["fresh_miss", "network_refresh"])
+        XCTAssertFalse(events.contains { $0.outcome == "fresh_hit" })
+    }
+
     func test_getMyPageInfo_returnsBoundedStaleCacheWhenNetworkFails() async throws {
         let cacheStore: FakeUserDomainCacheStore = FakeUserDomainCacheStore()
         await cacheStore.setMyPageInfo(makeMyPageEntity(name: "stale"), age: 60 * 10)
@@ -156,11 +180,16 @@ final class UserRepositoryCacheTests: XCTestCase {
         XCTAssertEqual(myPageMaxAgeCalls, [60 * 5, 60 * 60 * 24])
     }
 
-    func test_getMyPageInfo_doesNotReturnStaleCacheBeyondFallbackWindow() async throws {
+    func test_c8_getMyPageInfo_keepsErrorPathWhenStaleFallbackWindowExpired() async throws {
         let cacheStore: FakeUserDomainCacheStore = FakeUserDomainCacheStore()
         await cacheStore.setMyPageInfo(makeMyPageEntity(name: "expired"), age: (60 * 60 * 24) + 1)
         let networkService: CacheFakeUserNetworkService = CacheFakeUserNetworkService(error: NetworkError.timeout)
-        let sut: UserRepositoryImpl = makeSUT(networkService: networkService, cacheStore: cacheStore)
+        let metricsRecorder: RepositoryCacheMetricsRecorderSpy = RepositoryCacheMetricsRecorderSpy()
+        let sut: UserRepositoryImpl = makeSUT(
+            networkService: networkService,
+            cacheStore: cacheStore,
+            cacheMetricsRecorder: metricsRecorder.recorder
+        )
 
         do {
             _ = try await sut.getMyPageInfo()
@@ -169,6 +198,14 @@ final class UserRepositoryCacheTests: XCTestCase {
             guard case .timeout = error else {
                 return XCTFail("Expected timeout error, got \(error)")
             }
+
+            let myPageMaxAgeCalls: [TimeInterval?] = await cacheStore.myPageMaxAgeCalls()
+            let events: [RepositoryCacheMetricEvent] = metricsRecorder.events()
+
+            XCTAssertEqual(networkService.requestedPaths, ["/members"])
+            XCTAssertEqual(myPageMaxAgeCalls, [60 * 5, 60 * 60 * 24])
+            XCTAssertEqual(events.map(\.outcome), ["fresh_miss"])
+            XCTAssertFalse(events.contains { $0.outcome == "stale_fallback" })
         }
     }
 
