@@ -62,7 +62,7 @@ actor JSONFileDomainSnapshotStore: DomainSnapshotStoring {
             withIntermediateDirectories: true
         )
 
-        let data: Data = try encoder.encode(DomainCacheEnvelope(snapshot: snapshot))
+        let data: Data = try encoder.encode(snapshot)
         try data.write(to: fileURL(for: key, policy: policy), options: .atomic)
     }
 
