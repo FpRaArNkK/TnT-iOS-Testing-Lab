@@ -287,10 +287,36 @@ private extension TrainerRepositoryImpl {
     }
 
     var cacheNamespace: String? {
-        guard let sessionId: String = try? sessionTokenClient.readSessionId(),
-              !sessionId.isEmpty else {
+        let storedSessionId: String? = try? sessionTokenClient.readSessionId()
+        return C10TrainerCacheNamespacePolicy.resolve(
+            storedSessionId: storedSessionId,
+            environment: ProcessInfo.processInfo.environment
+        )
+    }
+}
+
+enum C10TrainerCacheNamespacePolicy {
+    private static let namespaceKey: String = "TNT_PERFORMANCE_MEASUREMENT_CACHE_NAMESPACE"
+
+    static func resolve(
+        storedSessionId: String?,
+        environment: [String: String]
+    ) -> String? {
+        #if TNT_REAL_DEVICE_PERFORMANCE_MEASUREMENT
+        if C10NetworkMeasurementContext.resolve(environment: environment) != nil,
+           let measurementNamespace: String = normalized(environment[namespaceKey]) {
+            return measurementNamespace
+        }
+        #endif
+
+        return normalized(storedSessionId)
+    }
+
+    private static func normalized(_ value: String?) -> String? {
+        guard let normalizedValue: String = value?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !normalizedValue.isEmpty else {
             return nil
         }
-        return sessionId
+        return normalizedValue
     }
 }

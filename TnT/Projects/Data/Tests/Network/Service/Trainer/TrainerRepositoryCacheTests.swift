@@ -57,6 +57,30 @@ final class TrainerRepositoryCacheTests: XCTestCase {
         XCTAssertEqual(networkService.requestedPaths, [])
     }
 
+    func test_getMonthlyLessonList_refreshesExpiredFreshEntryAndStoresNewVersion() async throws {
+        let cacheStore: FakeTrainerDomainCacheStore = FakeTrainerDomainCacheStore()
+        await cacheStore.setStaleMonthlyLessons([
+            .init(date: try XCTUnwrap("2026-03-24".toDate(format: .yyyyMMdd)), count: 1)
+        ])
+        let networkService: CacheFakeTrainerNetworkService = CacheFakeTrainerNetworkService(
+            monthlyLessonListResultData: Data("""
+            {
+              "calendarPtLessonCounts": [
+                { "date": "2026-03-24", "count": 4 }
+              ]
+            }
+            """.utf8)
+        )
+        let sut: TrainerRepositoryImpl = makeSUT(networkService: networkService, cacheStore: cacheStore)
+
+        let refreshed: [DailyLessonCountEntity] = try await sut.getMonthlyLessonList(year: 2026, month: 7)
+        let reused: [DailyLessonCountEntity] = try await sut.getMonthlyLessonList(year: 2026, month: 7)
+
+        XCTAssertEqual(refreshed.first?.count, 4)
+        XCTAssertEqual(reused.first?.count, 4)
+        XCTAssertEqual(networkService.requestedPaths, ["/lessons/calendar"])
+    }
+
     func test_getDateSessionList_savesNetworkResultAndReusesCacheOnSecondCall() async throws {
         let cacheStore: FakeTrainerDomainCacheStore = FakeTrainerDomainCacheStore()
         let networkService: CacheFakeTrainerNetworkService = CacheFakeTrainerNetworkService(
