@@ -29,7 +29,10 @@ public extension Target {
             sources: ["Sources/**"],
             resources: resource ? ["Resources/**"] : nil,
             scripts: [.swiftLint],
-            dependencies: dependencies
+            dependencies: dependencies,
+            settings: resource
+                ? .settings(base: ["ASSETCATALOG_COMPILER_GENERATE_ASSET_SYMBOLS": "NO"])
+                : nil
         )
     }
 
@@ -81,7 +84,7 @@ public extension Target {
             name: appName,
             destinations: destinations,
             product: .app,
-            bundleId: "com.TnT.yapp25-app2team",
+            bundleId: "com.parkminseo.TnTTestingLab",
             deploymentTargets: deploymentTargets,
             infoPlist: .file(path: .relativeToRoot("Tuist/Config/Info.plist")),
             sources: ["Sources/**"],

@@ -12,7 +12,7 @@ public extension Configuration {
         return Settings.settings(
             base: [
                 "OTHER_LDFLAGS": "$(inherited) -ObjC",
-                "CODE_SIGN_STYLE": "Manual",
+                "CODE_SIGN_STYLE": "Automatic",
                 "SWIFT_VERSION": "5.9"
             ],
             configurations: [
