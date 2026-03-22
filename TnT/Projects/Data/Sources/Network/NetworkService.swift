@@ -25,16 +25,19 @@ public final class NetworkService {
     private let session: URLSession
     private let feedbackClient: NetworkFeedbackClient
     private let observabilityClient: NetworkObservabilityClient
+    private let measurementContext: C10NetworkMeasurementContext?
     
     /// 초기화 메서드 내부 제한
     init(
         session: URLSession = .shared,
         feedbackClient: NetworkFeedbackClient = .live,
-        observabilityClient: NetworkObservabilityClient = .performanceIfEnabled
+        observabilityClient: NetworkObservabilityClient = .performanceIfEnabled,
+        measurementContext: C10NetworkMeasurementContext? = .current
     ) {
         self.session = session
         self.feedbackClient = feedbackClient
         self.observabilityClient = observabilityClient
+        self.measurementContext = measurementContext
     }
     
     /// 일반적인 네트워크 요청 처리 메서드
@@ -50,18 +53,38 @@ public final class NetworkService {
         do {
             // URL Request 생성
             var request: URLRequest = try buildRequest(from: target)
-            emitObservation(NetworkObservationEventFactory.start(target: target))
             request = try await pipeline.adapt(request)
+            emitObservation(NetworkObservationEventFactory.start(
+                target: target,
+                request: request,
+                measurementContext: measurementContext
+            ))
             
             // Request 수행
-            let data: Data = try await executeRequest(request, pipeline: pipeline)
+            let transportResponse: NetworkTransportResponse = try await executeRequest(
+                request,
+                pipeline: pipeline
+            )
             
             // Data 디코딩
-            let result: T = try decodeData(data, as: decodingType)
-            emitObservation(NetworkObservationEventFactory.success(target: target, responseBytes: data.count))
+            let result: T = try decodeData(transportResponse.data, as: decodingType)
+            emitObservation(NetworkObservationEventFactory.success(
+                target: target,
+                result: NetworkSuccessObservation(
+                    request: request,
+                    response: transportResponse.response,
+                    responseBytes: transportResponse.data.count,
+                    attemptDurationMilliseconds: transportResponse.attemptDurationMilliseconds,
+                    measurementContext: measurementContext
+                )
+            ))
             return result
         } catch let error as NetworkError {
-            emitObservation(NetworkObservationEventFactory.failure(target: target, error: error))
+            emitObservation(NetworkObservationEventFactory.failure(
+                target: target,
+                error: error,
+                measurementContext: measurementContext
+            ))
             for event in NetworkErrorFeedbackPolicy.events(
                 for: error,
                 unauthorizedPolicy: target.unauthorizedFeedbackPolicy
@@ -95,20 +118,36 @@ private extension NetworkService {
         target.headers?.forEach { (key, value) in
             request.setValue(value, forHTTPHeaderField: key)
         }
-        return try target.task.configureURLRequest(request)
+        request = try target.task.configureURLRequest(request)
+        if let measurementContext: C10NetworkMeasurementContext {
+            request.setValue(measurementContext.runId, forHTTPHeaderField: "X-Performance-Run-Id")
+        }
+        return request
     }
     
     /// 요청 실행 및 재시도 처리
-    func executeRequest(_ request: URLRequest, pipeline: InterceptorPipeline) async throws -> Data {
+    func executeRequest(
+        _ request: URLRequest,
+        pipeline: InterceptorPipeline
+    ) async throws -> NetworkTransportResponse {
         let maxRetryCount: Int = pipeline.getMaxRetryCount() ?? 0
         return try await performRequestWithRetry(
             request: request,
             pipeline: pipeline,
             maxRetryCount: maxRetryCount
         ) {
+            let startedAt: TimeInterval = Date.timeIntervalSinceReferenceDate
             let (data, response): (Data, URLResponse) = try await session.data(for: request)
+            let durationMilliseconds: Int = max(
+                0,
+                Int((Date.timeIntervalSinceReferenceDate - startedAt) * 1_000)
+            )
             try await pipeline.validate(response, data: data)
-            return data
+            return NetworkTransportResponse(
+                data: data,
+                response: response as? HTTPURLResponse,
+                attemptDurationMilliseconds: durationMilliseconds
+            )
         }
     }
     
@@ -169,4 +208,10 @@ private extension NetworkService {
             throw NetworkError.decodingError(message: decodingError.localizedDescription)
         }
     }
+}
+
+private struct NetworkTransportResponse {
+    let data: Data
+    let response: HTTPURLResponse?
+    let attemptDurationMilliseconds: Int
 }

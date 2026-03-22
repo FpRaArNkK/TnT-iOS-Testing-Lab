@@ -26,6 +26,14 @@ struct NetworkObservabilityClient {
     }
 }
 
+struct NetworkSuccessObservation {
+    let request: URLRequest
+    let response: HTTPURLResponse?
+    let responseBytes: Int
+    let attemptDurationMilliseconds: Int
+    let measurementContext: C10NetworkMeasurementContext?
+}
+
 struct RepositoryCacheMetricEvent: Equatable, Sendable {
     let repository: String
     let cacheKey: String
@@ -50,17 +58,38 @@ struct RepositoryCacheMetricsRecorder: Sendable {
 }
 
 enum NetworkObservationEventFactory {
-    static func start(target: TargetType) -> NetworkObservationEvent {
+    static func start(
+        target: TargetType,
+        request: URLRequest,
+        measurementContext: C10NetworkMeasurementContext?
+    ) -> NetworkObservationEvent {
         NetworkObservationEvent(
             name: "network.request.start",
-            attributes: requestAttributes(target: target)
+            attributes: requestAttributes(
+                target: target,
+                requestURL: request.url,
+                measurementContext: measurementContext
+            )
         )
     }
 
-    static func success(target: TargetType, responseBytes: Int? = nil) -> NetworkObservationEvent {
-        var attributes: [String: String] = requestAttributes(target: target)
-        if let responseBytes {
-            attributes["response.body_bytes"] = String(responseBytes)
+    static func success(
+        target: TargetType,
+        result: NetworkSuccessObservation
+    ) -> NetworkObservationEvent {
+        var attributes: [String: String] = requestAttributes(
+            target: target,
+            requestURL: result.request.url,
+            measurementContext: result.measurementContext
+        )
+        attributes["response.body_bytes"] = String(result.responseBytes)
+        attributes["client.received_body_bytes"] = String(result.responseBytes)
+        attributes["network.attempt_duration_ms"] = String(result.attemptDurationMilliseconds)
+        if let response: HTTPURLResponse = result.response {
+            attributes["http.status_code"] = String(response.statusCode)
+            if let requestId: String = response.value(forHTTPHeaderField: "X-Fixture-Request-Id") {
+                attributes["fixture.request_id"] = requestId
+            }
         }
 
         return NetworkObservationEvent(
@@ -69,8 +98,16 @@ enum NetworkObservationEventFactory {
         )
     }
 
-    static func failure(target: TargetType, error: NetworkError) -> NetworkObservationEvent {
-        var attributes: [String: String] = requestAttributes(target: target)
+    static func failure(
+        target: TargetType,
+        error: NetworkError,
+        measurementContext: C10NetworkMeasurementContext?
+    ) -> NetworkObservationEvent {
+        var attributes: [String: String] = requestAttributes(
+            target: target,
+            requestURL: nil,
+            measurementContext: measurementContext
+        )
         attributes["error.kind"] = error.kind
 
         if let statusCode: Int = error.statusCode {
@@ -83,12 +120,20 @@ enum NetworkObservationEventFactory {
         )
     }
 
-    static func requestAttributes(target: TargetType) -> [String: String] {
-        [
+    static func requestAttributes(
+        target: TargetType,
+        requestURL: URL?,
+        measurementContext: C10NetworkMeasurementContext?
+    ) -> [String: String] {
+        var attributes: [String: String] = [
             "http.method": target.method.rawValue,
-            "url.host": target.baseURL.host ?? "",
-            "url.path_template": sanitizedPathTemplate(target.path)
+            "url.host": requestURL?.host ?? target.baseURL.host ?? "",
+            "url.path_template": sanitizedPathTemplate(requestURL?.path ?? target.path)
         ]
+        measurementContext?.observationAttributes.forEach { key, value in
+            attributes[key] = value
+        }
+        return attributes
     }
 
     static func sanitizedPathTemplate(_ path: String) -> String {

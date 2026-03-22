@@ -201,6 +201,175 @@ final class NetworkServicePolicyTests: XCTestCase {
             "url.path_template": "/network-policy"
         ])
         XCTAssertEqual(observations.last?.attributes["response.body_bytes"], "14")
+        XCTAssertEqual(observations.last?.attributes["client.received_body_bytes"], "14")
+        XCTAssertEqual(observations.last?.attributes["http.status_code"], "200")
+        XCTAssertNotNil(observations.last?.attributes["network.attempt_duration_ms"].flatMap(Double.init))
+    }
+
+    func test_measurementContext_requiresCompleteValidEnvironment() {
+        XCTAssertNil(C10NetworkMeasurementContext.resolve(environment: [
+            "TNT_PERFORMANCE_MEASUREMENT_REMOTE_BASE_URL": "http://fixture.example:3002",
+            "TNT_PERFORMANCE_MEASUREMENT_RUN_ID": "run-1"
+        ]))
+        XCTAssertNil(C10NetworkMeasurementContext.resolve(environment: [
+            "TNT_PERFORMANCE_MEASUREMENT_REMOTE_BASE_URL": "not a url",
+            "TNT_PERFORMANCE_MEASUREMENT_RUN_ID": "run-1",
+            "TNT_PERFORMANCE_MEASUREMENT_COHORT_ID": "cohort-1",
+            "TNT_PERFORMANCE_MEASUREMENT_FLOW_ID": "trainer-home",
+            "TNT_PERFORMANCE_MEASUREMENT_ITERATION_ID": "iteration-1"
+        ]))
+
+        let context = C10NetworkMeasurementContext.resolve(environment: [
+            "TNT_PERFORMANCE_MEASUREMENT_REMOTE_BASE_URL": "http://fixture.example:3002/",
+            "TNT_PERFORMANCE_MEASUREMENT_RUN_ID": "run-1",
+            "TNT_PERFORMANCE_MEASUREMENT_COHORT_ID": "cohort-1",
+            "TNT_PERFORMANCE_MEASUREMENT_FLOW_ID": "trainer-home",
+            "TNT_PERFORMANCE_MEASUREMENT_ITERATION_ID": "iteration-1"
+        ])
+
+        XCTAssertEqual(context?.baseURL.absoluteString, "http://fixture.example:3002")
+        XCTAssertEqual(context?.runId, "run-1")
+        XCTAssertEqual(context?.cohortId, "cohort-1")
+        XCTAssertEqual(context?.flowId, "trainer-home")
+        XCTAssertEqual(context?.iterationId, "iteration-1")
+    }
+
+    #if !TNT_REAL_DEVICE_PERFORMANCE_MEASUREMENT
+    func test_cacheNamespace_defaultBuild_ignoresMeasurementOverride() {
+        XCTAssertEqual(
+            C10TrainerCacheNamespacePolicy.resolve(
+                storedSessionId: "stored-session",
+                environment: completeMeasurementEnvironment(cacheNamespace: "measurement-cache")
+            ),
+            "stored-session"
+        )
+    }
+
+    func test_authPolicy_defaultBuild_preservesStoredSession() {
+        XCTAssertEqual(
+            C10MeasurementAuthPolicy.resolve(
+                storedSessionId: "stored-session",
+                environment: completeMeasurementEnvironment(cacheNamespace: "measurement-cache")
+            ),
+            "stored-session"
+        )
+    }
+    #else
+    func test_cacheNamespace_measurementBuild_usesIsolatedOverride() {
+        XCTAssertEqual(
+            C10TrainerCacheNamespacePolicy.resolve(
+                storedSessionId: nil,
+                environment: completeMeasurementEnvironment(cacheNamespace: "measurement-cache")
+            ),
+            "measurement-cache"
+        )
+    }
+
+    func test_cacheNamespace_measurementBuild_rejectsPartialContext() {
+        var environment: [String: String] = completeMeasurementEnvironment(
+            cacheNamespace: "measurement-cache"
+        )
+        environment.removeValue(forKey: "TNT_PERFORMANCE_MEASUREMENT_ITERATION_ID")
+
+        XCTAssertNil(
+            C10TrainerCacheNamespacePolicy.resolve(
+                storedSessionId: nil,
+                environment: environment
+            )
+        )
+    }
+
+    func test_authPolicy_measurementBuild_ignoresStoredSession() {
+        XCTAssertNil(
+            C10MeasurementAuthPolicy.resolve(
+                storedSessionId: "stored-session",
+                environment: completeMeasurementEnvironment(cacheNamespace: "measurement-cache")
+            )
+        )
+    }
+    #endif
+
+    #if TNT_REAL_DEVICE_PERFORMANCE_MEASUREMENT
+    func test_measurementBuild_usesFixtureRootForProductTargetFamilies() {
+        let environment: [String: String] = [
+            "TNT_PERFORMANCE_MEASUREMENT_REMOTE_BASE_URL": "http://fixture.example:3002/",
+            "TNT_PERFORMANCE_MEASUREMENT_RUN_ID": "run-1",
+            "TNT_PERFORMANCE_MEASUREMENT_COHORT_ID": "cohort-1",
+            "TNT_PERFORMANCE_MEASUREMENT_FLOW_ID": "trainer-home",
+            "TNT_PERFORMANCE_MEASUREMENT_ITERATION_ID": "iteration-1"
+        ]
+        environment.forEach { key, value in
+            setenv(key, value, 1)
+        }
+        defer {
+            environment.keys.forEach { key in
+                unsetenv(key)
+            }
+        }
+
+        XCTAssertEqual(C10NetworkMeasurementContext.current?.baseURL.absoluteString, "http://fixture.example:3002")
+        XCTAssertEqual(UserTargetType.getMyPageInfo.baseURL.absoluteString, "http://fixture.example:3002")
+        XCTAssertEqual(
+            TrainerTargetType.getMonthlyLessonList(year: 2026, month: 7).baseURL.absoluteString,
+            "http://fixture.example:3002/trainers"
+        )
+        XCTAssertEqual(
+            TraineeTargetType.getDietRecordDetail(dietId: 101).baseURL.absoluteString,
+            "http://fixture.example:3002/trainees"
+        )
+    }
+    #endif
+
+    func test_request_withMeasurementContext_overridesTargetRunHeaderAndEmitsCorrelation() async throws {
+        var observations: [NetworkObservationEvent] = []
+        let context = C10NetworkMeasurementContext(
+            baseURL: URL(string: "http://fixture.example:3002")!,
+            runId: "measurement-run",
+            cohortId: "screening-trainer-home",
+            flowId: "trainer-home",
+            iterationId: "trainer-home-01"
+        )
+
+        URLProtocolStub.requestHandler = { request in
+            XCTAssertEqual(request.value(forHTTPHeaderField: "X-Performance-Run-Id"), "measurement-run")
+            let response = HTTPURLResponse(
+                url: request.url!,
+                statusCode: 200,
+                httpVersion: nil,
+                headerFields: ["X-Fixture-Request-Id": "fixture-request-123"]
+            )!
+            return (response, Data(#"{"value":"ok"}"#.utf8))
+        }
+
+        let sut = NetworkService(
+            session: URLSession.stubbed,
+            feedbackClient: .init(send: { _ in }),
+            observabilityClient: .init(emit: { observations.append($0) }),
+            measurementContext: context
+        )
+
+        _ = try await sut.request(
+            TestTarget(
+                interceptors: [ResponseValidatorInterceptor()],
+                headers: ["X-Performance-Run-Id": "target-run"]
+            ),
+            decodingType: TestResponse.self
+        )
+
+        XCTAssertEqual(observations.map(\.name), [
+            "network.request.start",
+            "network.request.success"
+        ])
+        for observation in observations {
+            XCTAssertEqual(observation.attributes["measurement.run_id"], "measurement-run")
+            XCTAssertEqual(observation.attributes["measurement.cohort_id"], "screening-trainer-home")
+            XCTAssertEqual(observation.attributes["measurement.flow_id"], "trainer-home")
+            XCTAssertEqual(observation.attributes["measurement.iteration_id"], "trainer-home-01")
+        }
+        XCTAssertEqual(observations.last?.attributes["fixture.request_id"], "fixture-request-123")
+        XCTAssertEqual(observations.last?.attributes["http.status_code"], "200")
+        XCTAssertEqual(observations.last?.attributes["response.body_bytes"], "14")
+        XCTAssertEqual(observations.last?.attributes["client.received_body_bytes"], "14")
     }
 
     func test_request_whenFailure_emitsFailureObservationWithErrorKindAndCode() async throws {
@@ -311,6 +480,19 @@ final class NetworkServicePolicyTests: XCTestCase {
     }
 }
 
+private extension NetworkServicePolicyTests {
+    func completeMeasurementEnvironment(cacheNamespace: String) -> [String: String] {
+        [
+            "TNT_PERFORMANCE_MEASUREMENT_REMOTE_BASE_URL": "http://fixture.example:3002",
+            "TNT_PERFORMANCE_MEASUREMENT_RUN_ID": "run-1",
+            "TNT_PERFORMANCE_MEASUREMENT_COHORT_ID": "cohort-1",
+            "TNT_PERFORMANCE_MEASUREMENT_FLOW_ID": "trainer-home",
+            "TNT_PERFORMANCE_MEASUREMENT_ITERATION_ID": "iteration-1",
+            "TNT_PERFORMANCE_MEASUREMENT_CACHE_NAMESPACE": cacheNamespace
+        ]
+    }
+}
+
 private struct TestResponse: Decodable, Equatable {
     let value: String
 }
@@ -319,11 +501,11 @@ private struct TestTarget: TargetType {
     let interceptors: [any Interceptor]
     var unauthorizedFeedbackPolicy: UnauthorizedFeedbackPolicy = .showGlobalSessionExpired
     var path: String = "/network-policy"
+    var headers: [String: String]? = nil
 
     var baseURL: URL { URL(string: "https://example.com")! }
     var method: HTTPMethod { .get }
     var task: RequestTask { .requestPlain }
-    var headers: [String: String]? { nil }
 }
 
 private enum ObservationTestError: Error {

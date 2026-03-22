@@ -6,6 +6,7 @@
 //  Copyright © 2025 yapp25thTeamTnT. All rights reserved.
 //
 
+import Foundation
 import SwiftUI
 import ComposableArchitecture
 
@@ -178,8 +179,12 @@ public struct AppFlowCoordinatorFeature {
                 }
                 
             case .checkSessionInfo:
+                let environment: [String: String] = ProcessInfo.processInfo.environment
                 let session: String? = try? sessionStorageClient.readSessionId()
-                switch SessionBootstrapPolicy.plan(hasStoredSession: session != nil) {
+                switch C10SessionBootstrapPolicy.plan(
+                    hasStoredSession: session != nil,
+                    environment: environment
+                ) {
                 case .requiresSessionCheck:
                     return .send(.api(.checkSession))
                 case .complete(let decision):
@@ -220,6 +225,36 @@ public struct AppFlowCoordinatorFeature {
         .ifLet(\.onboardingState, action: \.subFeature.onboardingFlow) { OnboardingFlowFeature() }
         .ifLet(\.trainerMainState, action: \.subFeature.trainerMainFlow) { TrainerMainFlowFeature() }
         .ifLet(\.traineeMainState, action: \.subFeature.traineeMainFlow) { TraineeMainFlowFeature() }
+    }
+}
+
+enum C10SessionBootstrapPolicy {
+    private static let environmentKeys: [String] = [
+        "TNT_PERFORMANCE_MEASUREMENT_REMOTE_BASE_URL",
+        "TNT_PERFORMANCE_MEASUREMENT_RUN_ID",
+        "TNT_PERFORMANCE_MEASUREMENT_COHORT_ID",
+        "TNT_PERFORMANCE_MEASUREMENT_FLOW_ID",
+        "TNT_PERFORMANCE_MEASUREMENT_ITERATION_ID"
+    ]
+
+    static func plan(
+        hasStoredSession: Bool,
+        environment: [String: String]
+    ) -> SessionBootstrapPlan {
+        #if TNT_REAL_DEVICE_PERFORMANCE_MEASUREMENT
+        if hasCompleteMeasurementContext(environment) {
+            return .requiresSessionCheck
+        }
+        #endif
+
+        return SessionBootstrapPolicy.plan(hasStoredSession: hasStoredSession)
+    }
+
+    private static func hasCompleteMeasurementContext(_ environment: [String: String]) -> Bool {
+        environmentKeys.allSatisfy { key in
+            guard let value: String = environment[key] else { return false }
+            return value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+        }
     }
 }
 
