@@ -13,6 +13,38 @@ import XCTest
 
 @MainActor
 final class TrainerHomeFeatureTests: XCTestCase {
+    func test_onAppear_startsInitialHomeRequests() async {
+        let selectedDate: Date = Calendar.current.date(
+            from: DateComponents(year: 2025, month: 1, day: 17)
+        )!
+        let monthlyRequests: LockIsolated<[String]> = LockIsolated([])
+        let dateRequests: LockIsolated<[String]> = LockIsolated([])
+        let sessions: GetDateSessionListEntity = .init(count: 0, date: "2025-01-17", lessons: [])
+        let store: TestStoreOf<TrainerHomeFeature> = TestStore(
+            initialState: TrainerHomeFeature.State(selectedDate: selectedDate)
+        ) {
+            TrainerHomeFeature()
+        } withDependencies: {
+            $0.trainerUseCase = StubTrainerHomeUseCase(
+                getMonthlyLessonListHandler: { year, month in
+                    monthlyRequests.withValue { $0.append("\(year)-\(month)") }
+                    return []
+                },
+                getDateSessionListHandler: { date in
+                    dateRequests.withValue { $0.append(date) }
+                    return sessions
+                }
+            )
+        }
+        store.exhaustivity = .off
+
+        await store.send(.view(.onAppear))
+        await store.finish()
+
+        XCTAssertEqual(monthlyRequests.value.sorted(), ["2024-12", "2025-1", "2025-2"])
+        XCTAssertEqual(dateRequests.value, ["2025-01-17"])
+    }
+
     func test_fetchMonthlyLessons_keepsExistingEvents_whenUseCaseThrows() async {
         let existingDate: Date = Date(timeIntervalSince1970: 1_737_072_000)
         let store: TestStoreOf<TrainerHomeFeature> = TestStore(
