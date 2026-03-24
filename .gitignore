@@ -78,3 +78,15 @@ master.key
 
 # PList
 GoogleService-Info.plist
+
+### Measurement artifacts ###
+# Keep sealed JSON evidence tracked; keep raw logs and diagnostic exports local.
+Artifacts/**/*.raw/
+Artifacts/**/raw/
+Artifacts/**/*.log
+Artifacts/**/*.xcodebuild.log
+Artifacts/**/*.xcresult/
+Artifacts/**/diagnostics/*.xml
+Artifacts/**/diagnostics/*.trace
+Artifacts/**/diagnostics/*.tracev3
+Artifacts/**/diagnostics/*.xctrace/
