@@ -1,0 +1,84 @@
+{
+  "appCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "cacheToPixelClaim": false,
+  "correlation": {
+    "clientReceivedBodyBytes": 307,
+    "metricsRequestId": "req-fixture-001",
+    "responseRequestId": "req-fixture-001",
+    "route": "GET /members",
+    "serverActualBodyBytesWritten": 307,
+    "serverResponseBytes": 307,
+    "statusCode": 200,
+    "terminationReason": "finish"
+  },
+  "evidenceClass": "simulator-dry-run",
+  "generatedAt": "2026-04-06T00:00:00Z",
+  "measurementContract": {
+    "id": "performance-measurement-contract-v1",
+    "schemaVersion": 1,
+    "beginEvent": {
+      "name": "appear",
+      "ownerLayer": "presentation-reducer",
+      "meaning": "reducer-received-screen-appear"
+    },
+    "endEvent": {
+      "name": "content_ready",
+      "ownerLayer": "presentation-reducer",
+      "meaning": "reducer-applied-content-state"
+    },
+    "markerMetricName": "contentReadyMarkerMs",
+    "presentationEvidence": {
+      "eventName": "view_presented",
+      "ownerLayer": "view-ui-layer",
+      "status": "not-captured",
+      "requiredForCacheToPixelClaim": true
+    },
+    "failurePolicy": {
+      "missing": "iteration-fail",
+      "duplicate": "iteration-fail",
+      "outOfOrder": "iteration-fail",
+      "zeroSubstitution": false
+    }
+  },
+  "physicalDevicePerformanceClaim": false,
+  "revisionGate": {
+    "baselineCodeRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "frozen": true,
+    "measurementOnlyAllowlist": [
+      "TnT/Projects/Data/Sources/Network/Foundation/NetworkObservabilityClient.swift",
+      "TnT/Projects/Data/Sources/Network/NetworkService.swift",
+      "TnT/Projects/Data/Sources/Network/Service/Config/Config.swift",
+      "TnT/Projects/Data/Tests/Network/Service/NetworkServicePolicyTests.swift",
+      "TnT/Projects/Presentation/Sources/Coordinator/AppFlow/AppFlowCoordinatorFeature.swift",
+      "TnT/Projects/Presentation/Sources/Performance/ScreenPerformanceMetricsRecorder.swift",
+      "TnT/Projects/Presentation/Tests/Performance/RealDevicePerformanceMeasurementTests.swift",
+      "TnT/Tuist/Config/Info.plist",
+      "scripts/run_real_device_performance_measurement.sh",
+      "scripts/validate_performance_measurement_artifacts.sh",
+      "scripts/fixtures/performance-measurement"
+    ]
+  },
+  "run": {
+    "revisitedScenarioState": "revisit",
+    "deleted": true,
+    "initialScenarioState": "cold",
+    "manifestId": "sha256:ff3f1b20db31394f432e3b65c84deefdad94ce140863633fb6c2a94a924abf67",
+    "runId": "performance-measurement-readiness-fixture",
+    "scenarioTimeMs": 90000,
+    "seed": "performance-measurement-readiness-fixture-seed"
+  },
+  "server": {
+    "buildSha": "6142d769e5e40cb90670e1170c4d3c8328db496b",
+    "buildTime": "2026-04-06T13:42:52Z",
+    "fixtureVersion": "natural-measurement-v1",
+    "metricsSchemaVersion": 2,
+    "ok": true,
+    "service": "tnt-caching-fixture-server"
+  },
+  "serverExpectation": {
+    "buildSha": "6142d769e5e40cb90670e1170c4d3c8328db496b",
+    "fixtureVersion": "natural-measurement-v1",
+    "metricsSchemaVersion": 2
+  },
+  "simulator": "fixture-simulator"
+}
