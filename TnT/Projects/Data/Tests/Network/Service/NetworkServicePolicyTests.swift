@@ -206,6 +206,31 @@ final class NetworkServicePolicyTests: XCTestCase {
         XCTAssertNotNil(observations.last?.attributes["network.attempt_duration_ms"].flatMap(Double.init))
     }
 
+    func test_request_whenObservabilityDisabled_doesNotResolveObservationPath() async throws {
+        let observationPathProbe: ObservationPathProbe = ObservationPathProbe()
+        URLProtocolStub.requestHandler = { request in
+            let response: HTTPURLResponse = HTTPURLResponse(
+                url: request.url!,
+                statusCode: 200,
+                httpVersion: nil,
+                headerFields: nil
+            )!
+            return (response, Data(#"{"value":"ok"}"#.utf8))
+        }
+        let sut: NetworkService = NetworkService(
+            session: URLSession.stubbed,
+            feedbackClient: .init(send: { _ in }),
+            observabilityClient: .noop
+        )
+
+        _ = try await sut.request(
+            ObservationProbeTarget(probe: observationPathProbe),
+            decodingType: TestResponse.self
+        )
+
+        XCTAssertEqual(observationPathProbe.resolveCount, 0)
+    }
+
     func test_measurementContext_requiresCompleteValidEnvironment() {
         XCTAssertNil(C10NetworkMeasurementContext.resolve(environment: [
             "TNT_PERFORMANCE_MEASUREMENT_REMOTE_BASE_URL": "http://fixture.example:3002",
@@ -506,6 +531,25 @@ private struct TestTarget: TargetType {
     var baseURL: URL { URL(string: "https://example.com")! }
     var method: HTTPMethod { .get }
     var task: RequestTask { .requestPlain }
+}
+
+private struct ObservationProbeTarget: TargetType {
+    let probe: ObservationPathProbe
+
+    var baseURL: URL { URL(string: "https://example.com")! }
+    var path: String { "/network-policy" }
+    var method: HTTPMethod { .get }
+    var task: RequestTask { .requestPlain }
+    var observabilityPathTemplate: String { probe.resolve() }
+}
+
+private final class ObservationPathProbe {
+    private(set) var resolveCount: Int = 0
+
+    func resolve() -> String {
+        resolveCount += 1
+        return "/network-policy"
+    }
 }
 
 private enum ObservationTestError: Error {

@@ -23,18 +23,23 @@ public struct ScreenPerformanceMetricEvent: Equatable, Sendable {
 }
 
 public struct ScreenPerformanceMetricsRecorder: Sendable {
+    private let isEnabled: Bool
     private let now: @Sendable () -> Date
     private let record: @Sendable (ScreenPerformanceMetricEvent) -> Void
 
     public init(
+        isEnabled: Bool = true,
         now: @escaping @Sendable () -> Date = { Date() },
         record: @escaping @Sendable (ScreenPerformanceMetricEvent) -> Void
     ) {
+        self.isEnabled = isEnabled
         self.now = now
         self.record = record
     }
 
     public func mark(screen: String, marker: String) {
+        guard isEnabled else { return }
+
         record(
             .init(
                 screen: screen,
@@ -44,26 +49,33 @@ public struct ScreenPerformanceMetricsRecorder: Sendable {
         )
     }
 
-    public static let noop: ScreenPerformanceMetricsRecorder = .init(record: { _ in })
-    public static let performanceIfEnabled: ScreenPerformanceMetricsRecorder = .init { event in
-        let deviceState: PerformanceDeviceStateSnapshot = .capture()
-        var attributes: [String: String] = [
-            "screen": event.screen,
-            "screen.marker": event.marker,
-            "screen.timestamp": ISO8601DateFormatter().string(from: event.timestamp),
-            "screen.timestamp_ms": String(
-                PerformanceMetricTimestamp.millisecondsSince1970(event.timestamp)
-            ),
-            "device.thermal_state": deviceState.thermalState
-        ]
-        if let batteryPercent: Int = deviceState.batteryPercent {
-            attributes["device.battery_percent"] = String(batteryPercent)
+    public static let noop: ScreenPerformanceMetricsRecorder = .init(
+        isEnabled: false,
+        record: { _ in }
+    )
+    public static var performanceIfEnabled: ScreenPerformanceMetricsRecorder {
+        guard PerformanceMetricLog.isEnabled else { return .noop }
+
+        return .init { event in
+            let deviceState: PerformanceDeviceStateSnapshot = .capture()
+            var attributes: [String: String] = [
+                "screen": event.screen,
+                "screen.marker": event.marker,
+                "screen.timestamp": ISO8601DateFormatter().string(from: event.timestamp),
+                "screen.timestamp_ms": String(
+                    PerformanceMetricTimestamp.millisecondsSince1970(event.timestamp)
+                ),
+                "device.thermal_state": deviceState.thermalState
+            ]
+            if let batteryPercent: Int = deviceState.batteryPercent {
+                attributes["device.battery_percent"] = String(batteryPercent)
+            }
+            PerformanceMetricLog.emit(
+                kind: "screen",
+                name: event.marker,
+                attributes: attributes
+            )
         }
-        PerformanceMetricLog.emit(
-            kind: "screen",
-            name: event.marker,
-            attributes: attributes
-        )
     }
 }
 
@@ -137,7 +149,7 @@ enum PerformanceMetricLog {
         print("TNT_PERF \(json)")
     }
 
-    private static var isEnabled: Bool {
+    static var isEnabled: Bool {
         ProcessInfo.processInfo.arguments.contains(argumentName)
         || ProcessInfo.processInfo.environment[environmentName] == "1"
     }

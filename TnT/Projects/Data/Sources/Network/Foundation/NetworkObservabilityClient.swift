@@ -14,15 +14,36 @@ struct NetworkObservationEvent: Equatable {
 }
 
 struct NetworkObservabilityClient {
-    let emit: (NetworkObservationEvent) throws -> Void
+    let isEnabled: Bool
+    private let emitEvent: (NetworkObservationEvent) throws -> Void
 
-    static let noop: NetworkObservabilityClient = .init(emit: { _ in })
-    static let performanceIfEnabled: NetworkObservabilityClient = .init { event in
-        PerformanceMetricLog.emit(
-            kind: "network",
-            name: event.name,
-            attributes: event.attributes
-        )
+    init(
+        isEnabled: Bool = true,
+        emit: @escaping (NetworkObservationEvent) throws -> Void
+    ) {
+        self.isEnabled = isEnabled
+        self.emitEvent = emit
+    }
+
+    func emit(_ event: NetworkObservationEvent) throws {
+        guard isEnabled else { return }
+        try emitEvent(event)
+    }
+
+    static let noop: NetworkObservabilityClient = .init(
+        isEnabled: false,
+        emit: { _ in }
+    )
+    static var performanceIfEnabled: NetworkObservabilityClient {
+        guard PerformanceMetricLog.isEnabled else { return .noop }
+
+        return .init { event in
+            PerformanceMetricLog.emit(
+                kind: "network",
+                name: event.name,
+                attributes: event.attributes
+            )
+        }
     }
 }
 
@@ -41,19 +62,40 @@ struct RepositoryCacheMetricEvent: Equatable, Sendable {
 }
 
 struct RepositoryCacheMetricsRecorder: Sendable {
-    let record: @Sendable (RepositoryCacheMetricEvent) -> Void
+    private let isEnabled: Bool
+    private let recordEvent: @Sendable (RepositoryCacheMetricEvent) -> Void
 
-    static let noop: RepositoryCacheMetricsRecorder = .init(record: { _ in })
-    static let performanceIfEnabled: RepositoryCacheMetricsRecorder = .init { event in
-        PerformanceMetricLog.emit(
-            kind: "repository_cache",
-            name: event.outcome,
-            attributes: [
-                "repository": event.repository,
-                "cache.key": event.cacheKey,
-                "cache.outcome": event.outcome
-            ]
-        )
+    init(
+        isEnabled: Bool = true,
+        record: @escaping @Sendable (RepositoryCacheMetricEvent) -> Void
+    ) {
+        self.isEnabled = isEnabled
+        self.recordEvent = record
+    }
+
+    func record(_ event: RepositoryCacheMetricEvent) {
+        guard isEnabled else { return }
+        recordEvent(event)
+    }
+
+    static let noop: RepositoryCacheMetricsRecorder = .init(
+        isEnabled: false,
+        record: { _ in }
+    )
+    static var performanceIfEnabled: RepositoryCacheMetricsRecorder {
+        guard PerformanceMetricLog.isEnabled else { return .noop }
+
+        return .init { event in
+            PerformanceMetricLog.emit(
+                kind: "repository_cache",
+                name: event.outcome,
+                attributes: [
+                    "repository": event.repository,
+                    "cache.key": event.cacheKey,
+                    "cache.outcome": event.outcome
+                ]
+            )
+        }
     }
 }
 
@@ -184,7 +226,7 @@ private enum PerformanceMetricLog {
         print("TNT_PERF \(json)")
     }
 
-    private static var isEnabled: Bool {
+    static var isEnabled: Bool {
         ProcessInfo.processInfo.arguments.contains(argumentName)
         || ProcessInfo.processInfo.environment[environmentName] == "1"
     }

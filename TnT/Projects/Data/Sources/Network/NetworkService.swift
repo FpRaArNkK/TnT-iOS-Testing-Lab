@@ -99,9 +99,11 @@ public final class NetworkService {
 extension NetworkService: NetworkServing {}
 
 private extension NetworkService {
-    func emitObservation(_ event: NetworkObservationEvent) {
+    func emitObservation(_ event: @autoclosure () -> NetworkObservationEvent) {
+        guard observabilityClient.isEnabled else { return }
+
         do {
-            try observabilityClient.emit(event)
+            try observabilityClient.emit(event())
         } catch {
             return
         }
