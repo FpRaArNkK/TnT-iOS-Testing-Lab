@@ -12,11 +12,8 @@ import FSCalendar
 final class TCalendarCell: FSCalendarCell {
     // MARK: Properties
     static let identifier: String = "TCalendarCell"
-    
-    /// Cell에 표시되는 날짜
-    private var customDate: Date?
-    /// Cell 이 선택되었는지 표시
-    private var isCellSelected: Bool = false
+    private static let starImage: UIImage = UIImage(resource: .icnStar).withRenderingMode(.alwaysTemplate)
+
     /// Cell 스타일
     private var style: Style = .default
     /// Cell에 표시되는 일정 카운트
@@ -52,7 +49,7 @@ final class TCalendarCell: FSCalendarCell {
         eventStackView.spacing = 2
         eventStackView.alignment = .center
         
-        eventIcon.image = UIImage(resource: .icnStar).withRenderingMode(.alwaysTemplate)
+        eventIcon.image = Self.starImage
         eventIcon.tintColor = UIColor(.red300)
         eventIcon.contentMode = .scaleAspectFit
         eventIcon.frame = CGRect(x: 0, y: 0, width: 12, height: 12)
@@ -112,9 +109,6 @@ final class TCalendarCell: FSCalendarCell {
     
     override func prepareForReuse() {
         super.prepareForReuse()
-        // 날짜 및 선택 상태 초기화
-        customDate = nil
-        isCellSelected = false
         mode = .month
         
         // 일정 관련 초기화
@@ -137,8 +131,6 @@ extension TCalendarCell {
         eventCount: Int = 0,
         mode: TCalendarType = .month
     ) {
-        self.customDate = date
-        self.isCellSelected = isCellSelected
         self.eventCount = eventCount
         self.mode = mode
         
