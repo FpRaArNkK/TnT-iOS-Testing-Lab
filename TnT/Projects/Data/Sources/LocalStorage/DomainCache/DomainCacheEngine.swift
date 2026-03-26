@@ -64,4 +64,8 @@ actor DomainCacheEngine {
     func clear(namespace: String) async throws {
         try await storage.removeSnapshots(namespace: namespace, policy: policy)
     }
+
+    func cleanupSnapshotsAcrossNamespaces() async throws {
+        try await storage.cleanupSnapshots(policy: policy, now: now())
+    }
 }

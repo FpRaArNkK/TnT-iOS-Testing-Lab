@@ -81,11 +81,32 @@ actor CoreDataDomainSnapshotStore: DomainSnapshotStoring {
     }
 
     func cleanupSnapshots(namespace: String, policy: DomainCachePolicy, now: Date) async throws {
+        try await performCleanup(namespace: namespace, policy: policy, now: now)
+    }
+
+    func cleanupSnapshots(policy: DomainCachePolicy, now: Date) async throws {
+        try await performCleanup(namespace: nil, policy: policy, now: now)
+    }
+}
+
+private extension CoreDataDomainSnapshotStore {
+    func performCleanup(namespace: String?, policy: DomainCachePolicy, now: Date) async throws {
         try await context.perform { [context, decoder] in
-            let records: [NSManagedObject] = try Self.records(namespace: namespace, policy: policy, in: context)
+            let namespaceStorageIdentifier: String? = namespace.map {
+                DomainCacheKey(namespace: $0, components: []).namespaceStorageIdentifier
+            }
+            let records: [NSManagedObject] = try Self.records(policy: policy, in: context)
             var candidates: [(record: NSManagedObject, savedAt: Date)] = []
 
             for record in records {
+                guard let storedNamespace: String = record.value(
+                    forKey: DomainCacheContainer.Record.namespace
+                ) as? String,
+                DomainCacheKey.isCurrentNamespaceStorageIdentifier(storedNamespace) else {
+                    context.delete(record)
+                    continue
+                }
+
                 guard let data: Data = record.value(forKey: DomainCacheContainer.Record.snapshotData) as? Data,
                       let metadata: DomainCacheEnvelopeMetadata = try? decoder.decode(
                         DomainCacheEnvelopeMetadata.self,
@@ -101,6 +122,8 @@ actor CoreDataDomainSnapshotStore: DomainSnapshotStoring {
                 }
 
                 record.setValue(metadata.savedAt, forKey: DomainCacheContainer.Record.savedAt)
+                guard let namespaceStorageIdentifier,
+                      storedNamespace == namespaceStorageIdentifier else { continue }
                 candidates.append((record, metadata.savedAt))
             }
 
@@ -130,7 +153,7 @@ extension CoreDataDomainSnapshotStore {
             let record: NSManagedObject = try Self.record(key: key, policy: policy, in: context)
                 ?? NSManagedObject(entity: Self.entity(in: context), insertInto: context)
             record.setValue(key.fileName, forKey: DomainCacheContainer.Record.key)
-            record.setValue(key.namespace, forKey: DomainCacheContainer.Record.namespace)
+            record.setValue(key.namespaceStorageIdentifier, forKey: DomainCacheContainer.Record.namespace)
             record.setValue(policy.directoryName, forKey: DomainCacheContainer.Record.policyDirectoryName)
             record.setValue(savedAt, forKey: DomainCacheContainer.Record.savedAt)
             record.setValue(data, forKey: DomainCacheContainer.Record.snapshotData)
@@ -174,7 +197,7 @@ private extension CoreDataDomainSnapshotStore {
             DomainCacheContainer.Record.key,
             key.fileName,
             DomainCacheContainer.Record.namespace,
-            key.namespace,
+            key.namespaceStorageIdentifier,
             DomainCacheContainer.Record.policyDirectoryName,
             policy.directoryName
         )
@@ -187,10 +210,24 @@ private extension CoreDataDomainSnapshotStore {
         in context: NSManagedObjectContext
     ) throws -> [NSManagedObject] {
         let request: NSFetchRequest<NSManagedObject> = fetchRequest()
+        let key: DomainCacheKey = DomainCacheKey(namespace: namespace, components: [])
         request.predicate = NSPredicate(
-            format: "%K == %@ AND %K == %@",
+            format: "%K IN %@ AND %K == %@",
             DomainCacheContainer.Record.namespace,
-            namespace,
+            [key.namespaceStorageIdentifier, namespace],
+            DomainCacheContainer.Record.policyDirectoryName,
+            policy.directoryName
+        )
+        return try context.fetch(request)
+    }
+
+    static func records(
+        policy: DomainCachePolicy,
+        in context: NSManagedObjectContext
+    ) throws -> [NSManagedObject] {
+        let request: NSFetchRequest<NSManagedObject> = fetchRequest()
+        request.predicate = NSPredicate(
+            format: "%K == %@",
             DomainCacheContainer.Record.policyDirectoryName,
             policy.directoryName
         )

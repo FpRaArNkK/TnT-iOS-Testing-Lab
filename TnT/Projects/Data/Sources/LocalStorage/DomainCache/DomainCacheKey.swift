@@ -7,6 +7,7 @@
 //
 
 import Foundation
+import CryptoKit
 
 struct DomainCacheKey: Sendable {
     let namespace: String
@@ -18,10 +19,18 @@ struct DomainCacheKey: Sendable {
     }
 
     var fileName: String {
-        ([Self.safeComponent(namespace)] + components).joined(separator: "__") + ".json"
+        ([namespaceStorageIdentifier] + components).joined(separator: "__") + ".json"
     }
 
     var namespaceFilePrefix: String {
+        "\(namespaceStorageIdentifier)__"
+    }
+
+    var namespaceStorageIdentifier: String {
+        Self.namespaceStorageIdentifier(namespace)
+    }
+
+    var legacyNamespaceFilePrefix: String {
         "\(Self.safeComponent(namespace))__"
     }
 
@@ -31,5 +40,19 @@ struct DomainCacheKey: Sendable {
             .replacingOccurrences(of: "/", with: "_")
             .replacingOccurrences(of: "+", with: "-")
             .replacingOccurrences(of: "=", with: "")
+    }
+
+    static func isCurrentNamespaceStorageIdentifier(_ value: String) -> Bool {
+        guard value.hasPrefix("v2-") else { return false }
+        let digest: Substring = value.dropFirst(3)
+        return digest.count == 64 && digest.allSatisfy { character in
+            character.isNumber || "abcdef".contains(character)
+        }
+    }
+
+    private static func namespaceStorageIdentifier(_ namespace: String) -> String {
+        let digest: SHA256.Digest = SHA256.hash(data: Data(namespace.utf8))
+        let hexDigest: String = digest.map { String(format: "%02x", $0) }.joined()
+        return "v2-\(hexDigest)"
     }
 }

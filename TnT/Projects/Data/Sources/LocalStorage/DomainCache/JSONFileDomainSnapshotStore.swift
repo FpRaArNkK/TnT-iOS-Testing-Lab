@@ -74,31 +74,50 @@ actor JSONFileDomainSnapshotStore: DomainSnapshotStoring {
             at: directory,
             includingPropertiesForKeys: nil
         )
-        let prefix: String = DomainCacheKey(
+        let key: DomainCacheKey = DomainCacheKey(
             namespace: namespace,
             components: []
-        ).namespaceFilePrefix
+        )
 
-        for fileURL in fileURLs where fileURL.lastPathComponent.hasPrefix(prefix) {
+        for fileURL in fileURLs where
+            fileURL.lastPathComponent.hasPrefix(key.namespaceFilePrefix)
+            || fileURL.lastPathComponent.hasPrefix(key.legacyNamespaceFilePrefix) {
             try fileManager.removeItem(at: fileURL)
         }
     }
 
     func cleanupSnapshots(namespace: String, policy: DomainCachePolicy, now: Date) async throws {
+        try performCleanup(namespace: namespace, policy: policy, now: now)
+    }
+
+    func cleanupSnapshots(policy: DomainCachePolicy, now: Date) async throws {
+        try performCleanup(namespace: nil, policy: policy, now: now)
+    }
+}
+
+private extension JSONFileDomainSnapshotStore {
+    func performCleanup(namespace: String?, policy: DomainCachePolicy, now: Date) throws {
         let directory: URL = cacheDirectory(for: policy)
         guard fileManager.fileExists(atPath: directory.path) else { return }
 
-        let prefix: String = DomainCacheKey(
-            namespace: namespace,
-            components: []
-        ).namespaceFilePrefix
+        let prefix: String? = namespace.map {
+            DomainCacheKey(namespace: $0, components: []).namespaceFilePrefix
+        }
         let fileURLs: [URL] = try fileManager.contentsOfDirectory(
             at: directory,
             includingPropertiesForKeys: nil
         )
 
         var candidates: [(url: URL, savedAt: Date)] = []
-        for fileURL in fileURLs where fileURL.lastPathComponent.hasPrefix(prefix) {
+        for fileURL in fileURLs {
+            let storageIdentifier: String = fileURL.lastPathComponent
+                .components(separatedBy: "__")
+                .first ?? ""
+            guard DomainCacheKey.isCurrentNamespaceStorageIdentifier(storageIdentifier) else {
+                try fileManager.removeItem(at: fileURL)
+                continue
+            }
+
             guard let data: Data = try? Data(contentsOf: fileURL),
                   let metadata: DomainCacheEnvelopeMetadata = try? decoder.decode(
                     DomainCacheEnvelopeMetadata.self,
@@ -113,6 +132,7 @@ actor JSONFileDomainSnapshotStore: DomainSnapshotStoring {
                 continue
             }
 
+            guard let prefix, fileURL.lastPathComponent.hasPrefix(prefix) else { continue }
             candidates.append((fileURL, metadata.savedAt))
         }
 

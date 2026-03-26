@@ -23,4 +23,5 @@ protocol DomainSnapshotStoring: Sendable {
 
     func removeSnapshots(namespace: String, policy: DomainCachePolicy) async throws
     func cleanupSnapshots(namespace: String, policy: DomainCachePolicy, now: Date) async throws
+    func cleanupSnapshots(policy: DomainCachePolicy, now: Date) async throws
 }
