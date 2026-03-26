@@ -64,6 +64,16 @@ extension TrainerTargetType: TargetType {
             return "lessons/\(lessonId)/complete"
         }
     }
+
+    var observabilityPathTemplate: String {
+        switch self {
+        case .getVerifyInvitationCode:
+            return "/trainers/invitation-code/verify/{code}"
+        default:
+            let slash: CharacterSet = .init(charactersIn: "/")
+            return "/trainers/\(path.trimmingCharacters(in: slash))"
+        }
+    }
     
     var method: HTTPMethod {
         switch self {

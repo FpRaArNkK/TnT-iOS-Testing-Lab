@@ -30,6 +30,16 @@ final class TrainerRepositoryImplTests: XCTestCase {
         XCTAssertEqual(networkService.requestedPaths, ["/invitation-code/verify/ABCD1234"])
     }
 
+    func test_getVerifyInvitationCode_doesNotExposeAlphabeticCodeInObservationPath() {
+        let attributes: [String: String] = NetworkObservationEventFactory.requestAttributes(
+            target: TrainerTargetType.getVerifyInvitationCode(code: "ALPHAONLY"),
+            requestURL: URL(string: "https://example.com/trainers/invitation-code/verify/ALPHAONLY"),
+            measurementContext: nil
+        )
+
+        XCTAssertEqual(attributes["url.path_template"], "/trainers/invitation-code/verify/{code}")
+    }
+
     func test_getTheFirstInvitationCode_usesInvitationCodePath() async throws {
         let networkService: FakeTrainerNetworkService = FakeTrainerNetworkService(
             firstInvitationCodeResultData: Data("""

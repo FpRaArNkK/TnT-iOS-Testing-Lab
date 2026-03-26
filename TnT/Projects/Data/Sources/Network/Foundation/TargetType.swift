@@ -24,6 +24,9 @@ protocol TargetType {
     /// - `baseURL`에 추가되는 경로로, 요청을 보낼 특정 리소스를 정의합니다.
     /// - ex) `/users/login`, `/posts/1/comments`
     var path: String { get }
+    /// 관측 로그에 기록할 경로 템플릿
+    /// - 자격 증명이나 사용자 입력이 경로에 포함되면 정적 placeholder로 치환합니다.
+    var observabilityPathTemplate: String { get }
     /// **HTTP 요청 메서드**
     /// - ex) `.get`, `.post`, `.put`, `.delete`
     var method: HTTPMethod { get }
@@ -49,4 +52,11 @@ extension TargetType {
     var headers: [String: String]? { nil }
     var interceptors: [any Interceptor] { [] }
     var unauthorizedFeedbackPolicy: UnauthorizedFeedbackPolicy { .showGlobalSessionExpired }
+    var observabilityPathTemplate: String {
+        let slash: CharacterSet = .init(charactersIn: "/")
+        let segments: [String] = [baseURL.path, path]
+            .map { $0.trimmingCharacters(in: slash) }
+            .filter { !$0.isEmpty }
+        return "/\(segments.joined(separator: "/"))"
+    }
 }

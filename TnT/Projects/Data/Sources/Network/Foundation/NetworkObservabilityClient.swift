@@ -170,7 +170,7 @@ enum NetworkObservationEventFactory {
         var attributes: [String: String] = [
             "http.method": target.method.rawValue,
             "url.host": requestURL?.host ?? target.baseURL.host ?? "",
-            "url.path_template": sanitizedPathTemplate(requestURL?.path ?? target.path)
+            "url.path_template": sanitizedPathTemplate(target.observabilityPathTemplate)
         ]
         measurementContext?.observationAttributes.forEach { key, value in
             attributes[key] = value
