@@ -77,8 +77,14 @@ actor TraineeDomainCacheStore: TraineeDomainCacheStoring {
             key: .activeDateList(namespace: namespace, startDate: startDate, endDate: endDate),
             maxAge: maxAge
         )
-        return snapshot?.dates
-            .compactMap { $0.toDate(format: .yyyyMMdd) }
+        guard let snapshot else { return nil }
+
+        var dates: [Date] = []
+        for value in snapshot.dates {
+            guard let date: Date = value.toDate(format: .yyyyMMdd) else { return nil }
+            dates.append(date)
+        }
+        return dates
     }
 
     func saveActiveDateList(
@@ -144,6 +150,10 @@ actor TraineeDomainCacheStore: TraineeDomainCacheStoring {
 
     func clear(namespace: String) async throws {
         try await cacheEngine.clear(namespace: namespace)
+    }
+
+    func performMaintenance() async throws {
+        try await cacheEngine.cleanupSnapshotsAcrossNamespaces()
     }
 }
 

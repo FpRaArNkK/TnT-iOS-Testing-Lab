@@ -181,6 +181,10 @@ actor TrainerDomainCacheStore: TrainerDomainCacheStoring {
     func clear(namespace: String) async throws {
         try await cacheEngine.clear(namespace: namespace)
     }
+
+    func performMaintenance() async throws {
+        try await cacheEngine.cleanupSnapshotsAcrossNamespaces()
+    }
 }
 
 private extension TrainerDomainCacheStore {
@@ -261,8 +265,13 @@ private struct CachedMonthlyLessonListSnapshot: TrainerCacheSnapshot {
         self.lessons = lessons.map(CachedDailyLessonCountSnapshot.init(entity:))
     }
 
-    func toEntity() -> [DailyLessonCountEntity] {
-        lessons.compactMap { $0.toEntity() }
+    func toEntity() -> [DailyLessonCountEntity]? {
+        var entities: [DailyLessonCountEntity] = []
+        for lesson in lessons {
+            guard let entity: DailyLessonCountEntity = lesson.toEntity() else { return nil }
+            entities.append(entity)
+        }
+        return entities
     }
 }
 
