@@ -114,6 +114,92 @@ struct DomainSnapshotStoreContract {
         XCTAssertEqual(newest?.snapshot.value, "newest")
     }
 
+    func assertCleanupDeletesExpiredSnapshotsFromOtherNamespaces() async throws {
+        let sut: any DomainSnapshotStoring = try makeStore()
+        let policy: DomainCachePolicy = .init(directoryName: "DomainCache", maxEntryCount: 8, maxSnapshotAge: 60)
+        let now: Date = Date(timeIntervalSince1970: 1_700_000_000)
+        let expiredKey: DomainCacheKey = .init(namespace: "retired-session", components: ["profile"])
+        let currentKey: DomainCacheKey = .init(namespace: "current-session", components: ["profile"])
+
+        try await sut.saveSnapshot(
+            ContractSnapshot(savedAt: now.addingTimeInterval(-120), value: "expired"),
+            key: expiredKey,
+            policy: policy
+        )
+        try await sut.saveSnapshot(
+            ContractSnapshot(savedAt: now, value: "current"),
+            key: currentKey,
+            policy: policy
+        )
+
+        try await sut.cleanupSnapshots(namespace: "current-session", policy: policy, now: now)
+
+        let expired: DomainCacheEnvelope<ContractSnapshot>? = try await sut.loadSnapshot(
+            ContractSnapshot.self,
+            key: expiredKey,
+            policy: policy
+        )
+        let current: DomainCacheEnvelope<ContractSnapshot>? = try await sut.loadSnapshot(
+            ContractSnapshot.self,
+            key: currentKey,
+            policy: policy
+        )
+
+        XCTAssertNil(expired)
+        XCTAssertEqual(current?.snapshot.value, "current")
+    }
+
+    func assertGlobalCleanupDeletesExpiredAndMalformedSnapshotsWithoutCapacityEviction() async throws {
+        let sut: any DomainSnapshotStoring = try makeStore()
+        let policy: DomainCachePolicy = .init(directoryName: "DomainCache", maxEntryCount: 1, maxSnapshotAge: 60)
+        let now: Date = Date(timeIntervalSince1970: 1_700_000_000)
+        let expiredKey: DomainCacheKey = .init(namespace: "retired-session", components: ["expired"])
+        let freshKeyA: DomainCacheKey = .init(namespace: "session-A", components: ["fresh"])
+        let freshKeyB: DomainCacheKey = .init(namespace: "session-B", components: ["fresh"])
+        let malformedKey: DomainCacheKey = .init(namespace: "retired-session", components: ["malformed"])
+
+        try await sut.saveSnapshot(
+            ContractSnapshot(savedAt: now.addingTimeInterval(-120), value: "expired"),
+            key: expiredKey,
+            policy: policy
+        )
+        try await sut.saveSnapshot(
+            ContractSnapshot(savedAt: now, value: "A"),
+            key: freshKeyA,
+            policy: policy
+        )
+        try await sut.saveSnapshot(
+            ContractSnapshot(savedAt: now, value: "B"),
+            key: freshKeyB,
+            policy: policy
+        )
+        try await seedRawData(Data("broken".utf8), now, malformedKey, policy)
+
+        try await sut.cleanupSnapshots(policy: policy, now: now)
+
+        let expired: DomainCacheEnvelope<ContractSnapshot>? = try await sut.loadSnapshot(
+            ContractSnapshot.self,
+            key: expiredKey,
+            policy: policy
+        )
+        let freshA: DomainCacheEnvelope<ContractSnapshot>? = try await sut.loadSnapshot(
+            ContractSnapshot.self,
+            key: freshKeyA,
+            policy: policy
+        )
+        let freshB: DomainCacheEnvelope<ContractSnapshot>? = try await sut.loadSnapshot(
+            ContractSnapshot.self,
+            key: freshKeyB,
+            policy: policy
+        )
+
+        XCTAssertNil(expired)
+        let malformedData: Data? = try await readRawData(malformedKey, policy)
+        XCTAssertNil(malformedData)
+        XCTAssertEqual(freshA?.snapshot.value, "A")
+        XCTAssertEqual(freshB?.snapshot.value, "B")
+    }
+
     func assertLoadSnapshotSupportsEnvelopeData() async throws {
         let sut: any DomainSnapshotStoring = try makeStore()
         let policy: DomainCachePolicy = .init(directoryName: "DomainCache", maxEntryCount: 8, maxSnapshotAge: 60 * 60)

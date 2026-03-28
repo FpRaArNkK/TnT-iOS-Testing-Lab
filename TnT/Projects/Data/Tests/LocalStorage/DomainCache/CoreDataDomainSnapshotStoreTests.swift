@@ -18,6 +18,14 @@ final class CoreDataDomainSnapshotStoreTests: XCTestCase {
         try await makeContract().assertCleanupDeletesMalformedExpiredAndCapacityOverflowSnapshots()
     }
 
+    func test_cleanupDeletesExpiredSnapshotsFromOtherNamespaces() async throws {
+        try await makeContract().assertCleanupDeletesExpiredSnapshotsFromOtherNamespaces()
+    }
+
+    func test_globalCleanupDeletesExpiredAndMalformedSnapshotsWithoutCapacityEviction() async throws {
+        try await makeContract().assertGlobalCleanupDeletesExpiredAndMalformedSnapshotsWithoutCapacityEviction()
+    }
+
     func test_loadSnapshotSupportsEnvelopeData() async throws {
         try await makeContract().assertLoadSnapshotSupportsEnvelopeData()
     }
