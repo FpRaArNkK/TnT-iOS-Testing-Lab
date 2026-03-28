@@ -10,12 +10,12 @@ import Foundation
 
 public struct SessionIdStorageClient {
     public let read: () throws -> String?
-    public let save: (String?) -> Void
+    public let save: (String) throws -> Void
     public let delete: () throws -> Void
 
     public init(
         read: @escaping () throws -> String?,
-        save: @escaping (String?) -> Void,
+        save: @escaping (String) throws -> Void,
         delete: @escaping () throws -> Void
     ) {
         self.read = read
@@ -27,10 +27,7 @@ public struct SessionIdStorageClient {
         read: {
             try keyChainManager.read(for: .sessionId)
         },
-        save: { sessionId in
-            guard let sessionId else { return }
-            try? keyChainManager.save(sessionId, for: .sessionId)
-        },
+        save: { try keyChainManager.save($0, for: .sessionId) },
         delete: {
             try keyChainManager.delete(.sessionId)
         }

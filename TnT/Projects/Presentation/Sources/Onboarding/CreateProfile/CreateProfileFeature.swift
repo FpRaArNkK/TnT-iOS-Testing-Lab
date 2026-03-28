@@ -18,7 +18,7 @@ import Data
 /// 역할 선택 화면의 상태 및 로직을 관리하는 리듀서입니다.
 @Reducer
 public struct CreateProfileFeature {
-    
+
     @ObservableState
     public struct State: Equatable {
         // MARK: Data related state
@@ -30,7 +30,7 @@ public struct CreateProfileFeature {
         var userName: String
         /// 선택된 프로필 이미지 (데이터 형식)
         var userImageData: Data?
-        
+
         // MARK: UI related state
         /// 텍스트 필드 상태 (빈 값 / 입력됨 / 유효하지 않음)
         var view_textFieldStatus: TTextField.Status
@@ -54,10 +54,16 @@ public struct CreateProfileFeature {
         var view_popUp: PopUp?
         /// 팝업 표시 여부
         var view_isPopUpPresented: Bool
-        
+        /// 회원가입 API는 완료됐지만 이미지 캐시 삭제가 실패한 응답
+        var pendingImageCachePurgeRetry: PostSignUpResEntity?
+        /// 이미지 캐시는 정리됐지만 세션 저장이 실패한 응답
+        var pendingSessionSaveRetry: PostSignUpResEntity?
+        /// 회원가입 세션 전환 진행 여부
+        var sessionTransitionInFlight: Bool
+
         // MARK: SubFeature state
         var photoLibraryState = PhotoLibraryFeature.State()
-        
+
         /// `CreateProfileFeature.State`의 생성자
         /// - Parameters:
         ///   - signUpEntity: 현재 회원가입 정보 @Shared
@@ -85,7 +91,10 @@ public struct CreateProfileFeature {
             view_photoPickerItem: PhotosPickerItem? = nil,
             view_nameMaxLength: Int? = nil,
             view_popUp: PopUp? = nil,
-            view_isPopUpPresented: Bool = false
+            view_isPopUpPresented: Bool = false,
+            pendingImageCachePurgeRetry: PostSignUpResEntity? = nil,
+            pendingSessionSaveRetry: PostSignUpResEntity? = nil,
+            sessionTransitionInFlight: Bool = false
         ) {
             self._signUpEntity = signUpEntity
             self.userType = userType
@@ -100,14 +109,18 @@ public struct CreateProfileFeature {
             self.view_nameMaxLength = view_nameMaxLength
             self.view_popUp = view_popUp
             self.view_isPopUpPresented = view_isPopUpPresented
+            self.pendingImageCachePurgeRetry = pendingImageCachePurgeRetry
+            self.pendingSessionSaveRetry = pendingSessionSaveRetry
+            self.sessionTransitionInFlight = sessionTransitionInFlight
         }
     }
-    
+
     @Dependency(\.userUseCase) private var userUseCase: UserUseCase
     @Dependency(\.socialLogInUseCase) private var socialLoginUseCase: SocialLoginUseCase
     @Dependency(\.pushTokenStorageClient) var pushTokenStorageClient: PushTokenStorageClient
     @Dependency(\.sessionStorageClient) var sessionStorageClient: SessionStorageClient
-    
+    @Dependency(\.remoteImageCacheClient) private var remoteImageCacheClient
+
     public enum Action: Sendable, ViewAction {
         /// 뷰에서 발생한 액션을 처리합니다.
         case view(View)
@@ -119,7 +132,15 @@ public struct CreateProfileFeature {
         case imagePicked(Data?)
         /// 네비게이션 여부 설정
         case setNavigating(RoutingScreen)
-        
+        case signUpCompleted(PostSignUpResEntity)
+        case retryImageCachePurge
+        case imageCachePurgeSucceeded(PostSignUpResEntity)
+        case imageCachePurgeFailed(PostSignUpResEntity)
+        case retrySessionSave
+        case sessionSaveSucceeded(PostSignUpResEntity)
+        case sessionSaveFailed(PostSignUpResEntity)
+        case sessionTransitionFailed
+
         @CasePathable
         public enum View: Sendable, BindableAction {
             /// 바인딩할 액션을 처리합니다
@@ -133,7 +154,7 @@ public struct CreateProfileFeature {
             /// 팝업 우측 primary 버튼 탭
             case tapPopUpPrimaryButton(popUp: PopUp?)
         }
-        
+
         @CasePathable
         public enum APIAction: Sendable {
             /// FCM 토큰 get
@@ -141,23 +162,23 @@ public struct CreateProfileFeature {
             /// 회원가입 POST
             case postSignUp(fcmToken: String)
         }
-        
+
         @CasePathable
         public enum SubFeatureAction: Sendable {
             case photoLibrary(PhotoLibraryFeature.Action)
         }
     }
-    
+
     public init() {}
-    
+
     public var body: some ReducerOf<Self> {
-        
+
         Scope(state: \.photoLibraryState, action: \.subFeature.photoLibrary) {
             PhotoLibraryFeature()
         }
-        
+
         BindingReducer(action: \.view)
-        
+
         Reduce { state, action in
             switch action {
             case .view(let action):
@@ -168,7 +189,7 @@ public struct CreateProfileFeature {
                         state.userName = String(state.userName.prefix(maxLength))
                     }
                     return self.validate(&state)
-                    
+
                 case .binding(\.view_photoPickerItem):
                     let item: PhotosPickerItem? = state.view_photoPickerItem
                     return .run { [item] send in
@@ -176,14 +197,14 @@ public struct CreateProfileFeature {
                             await send(.imagePicked(data))
                         }
                     }
-                    
+
                 case .binding:
                     return .none
-                    
+
                 case .tapWriteButton:
                     state.view_isPhotoPickerPresented = true
                     return .none
-                    
+
                 case .tapNextButton:
                     state.$signUpEntity.withLock { $0.name = state.userName }
                     state.$signUpEntity.withLock { $0.imageData = state.userImageData }
@@ -191,26 +212,32 @@ public struct CreateProfileFeature {
                     case .trainee:
                         return .send(.setNavigating(.traineeBasicInfoInput))
                     case .trainer:
-                        return .send(.api(.getFCMToken))
+                        guard state.sessionTransitionInFlight == false else { return .none }
+                        state.sessionTransitionInFlight = true
+                        if state.pendingSessionSaveRetry != nil {
+                            return .send(.retrySessionSave)
+                        }
+                        return state.pendingImageCachePurgeRetry == nil
+                            ? .send(.api(.getFCMToken))
+                            : .send(.retryImageCachePurge)
                     }
-                    
+
                 case .tapPopUpSecondaryButton(let popUp):
                     guard popUp != nil else { return .none }
                     return setPopUpStatus(&state, status: nil)
-                    
-                    
+
                 case .tapPopUpPrimaryButton(let popUp):
                     guard popUp != nil else { return .none }
-                    
+
                     if popUp == .photoAuthorization,
                         let url = URL(string: UIApplication.openSettingsURLString),
                        UIApplication.shared.canOpenURL(url) {
                         UIApplication.shared.open(url)
                     }
-                    
+
                     return .none
                 }
-                
+
             case .api(let action):
                 switch action {
                 case .getFCMToken:
@@ -222,32 +249,106 @@ public struct CreateProfileFeature {
                             await send(.api(.postSignUp(fcmToken: fcmToken ?? "")))
                         }
                     }
-                    
+
                 case .postSignUp(let fcmToken):
                     state.$signUpEntity.withLock { $0.fcmToken = fcmToken }
                     let signUpEntity = state.signUpEntity
                     return .run { send in
-                        let result: PostSignUpResEntity = try await userUseCase.postSignUp(signUpEntity)
-                        sessionStorageClient.saveSessionId(result.sessionId)
-                        await send(.setNavigating(.trainerSignUpComplete(result)))
+                        do {
+                            let result: PostSignUpResEntity = try await userUseCase.postSignUp(signUpEntity)
+                            await send(.signUpCompleted(result))
+                        } catch {
+                            SessionLifecycleLog.remoteMutationFailed(boundary: "trainer_sign_up", error: error)
+                            await send(.sessionTransitionFailed)
+                        }
                     }
                 }
-                
+
             case .subFeature(let internalAction):
                 switch internalAction {
                 case .photoLibrary(.showPermissionPopup):
                     return setPopUpStatus(&state, status: .photoAuthorization)
-                    
+
                 default:
                     return .none
                 }
-                
+
             case .imagePicked(let imgData):
                 state.userImageData = imgData
                 return .none
-                
+
+            case let .signUpCompleted(result):
+                return purgeImageCache(for: result)
+
+            case .retryImageCachePurge:
+                guard let result = state.pendingImageCachePurgeRetry else {
+                    state.sessionTransitionInFlight = false
+                    return .none
+                }
+                return purgeImageCache(for: result)
+
+            case let .imageCachePurgeSucceeded(result):
+                state.pendingImageCachePurgeRetry = nil
+                return saveSession(for: result)
+
+            case .retrySessionSave:
+                guard let result = state.pendingSessionSaveRetry else {
+                    state.sessionTransitionInFlight = false
+                    return .none
+                }
+                return saveSession(for: result)
+
+            case let .sessionSaveSucceeded(result):
+                state.pendingSessionSaveRetry = nil
+                state.sessionTransitionInFlight = false
+                return .send(.setNavigating(.trainerSignUpComplete(result)))
+
+            case let .sessionSaveFailed(result):
+                state.pendingSessionSaveRetry = result
+                state.sessionTransitionInFlight = false
+                return .none
+
+            case let .imageCachePurgeFailed(result):
+                state.pendingImageCachePurgeRetry = result
+                state.sessionTransitionInFlight = false
+                return .none
+
+            case .sessionTransitionFailed:
+                state.sessionTransitionInFlight = false
+                return .none
+
             case .setNavigating:
                 return .none
+            }
+        }
+    }
+
+    private func purgeImageCache(for result: PostSignUpResEntity) -> Effect<Action> {
+        .run { send in
+            do {
+                try await remoteImageCacheClient.purgeUserData()
+                await send(.imageCachePurgeSucceeded(result))
+            } catch {
+                SessionLifecycleLog.purgeFailed(boundary: "trainer_sign_up", error: error)
+                await send(.imageCachePurgeFailed(result))
+            }
+        }
+    }
+
+    private func saveSession(for result: PostSignUpResEntity) -> Effect<Action> {
+        .run { send in
+            let sessionId: String = result.sessionId.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !sessionId.isEmpty else {
+                await send(.sessionTransitionFailed)
+                return
+            }
+
+            do {
+                try sessionStorageClient.saveSessionId(sessionId)
+                await send(.sessionSaveSucceeded(result))
+            } catch {
+                SessionLifecycleLog.sessionSaveFailed(boundary: "trainer_sign_up", error: error)
+                await send(.sessionSaveFailed(result))
             }
         }
     }
@@ -262,7 +363,7 @@ private extension CreateProfileFeature {
         state.view_isNextButtonEnabled = result.isActionEnabled
         return .none
     }
-    
+
     /// 팝업 상태, 표시 상태를 업데이트
     /// status nil 입력인 경우 팝업 표시 해제
     func setPopUpStatus(_ state: inout State, status: PopUp?) -> Effect<Action> {
@@ -301,25 +402,25 @@ public extension CreateProfileFeature {
     enum PopUp: Equatable, Sendable {
         /// 사진 접근 권한이 필요해요
         case photoAuthorization
-        
+
         var title: String {
             switch self {
             case .photoAuthorization:
                 return "프로필 사진 설정을 위해\n사진 접근 권한이 필요해요"
             }
         }
-        
+
         var message: String {
             switch self {
             case .photoAuthorization:
                 return "‘TnT'는 프로필 사진 설정, 운동 기록 및 식단 기록 저장 등 주요 기능 제공을 위해 사진 접근 권한이 필요합니다.\n설정에서 권한을 활성화해주세요."
             }
         }
-        
+
         var secondaryAction: Action.View {
             return .tapPopUpSecondaryButton(popUp: self)
         }
-        
+
         var primaryAction: Action.View {
             return .tapPopUpPrimaryButton(popUp: self)
         }
