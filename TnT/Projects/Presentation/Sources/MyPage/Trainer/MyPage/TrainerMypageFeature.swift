@@ -15,7 +15,7 @@ import DesignSystem
 
 @Reducer
 public struct TrainerMypageFeature {
-    
+
     @ObservableState
     public struct State: Equatable {
         /// 3일 동안 보지 않기 시작 날짜
@@ -38,7 +38,15 @@ public struct TrainerMypageFeature {
         var view_popUp: PopUp?
         /// 팝업 표시 유무
         var view_isPopUpPresented: Bool = false
-        
+        /// 원격 작업은 완료됐지만 도메인 캐시 삭제가 실패한 세션 종료 작업
+        var pendingDomainCacheClearRetry: SessionTermination?
+        /// 원격 작업은 완료됐지만 이미지 캐시 삭제가 실패한 세션 종료 작업
+        var pendingImageCachePurgeRetry: SessionTermination?
+        /// 이미지 캐시는 삭제됐지만 로컬 세션 삭제가 실패한 작업
+        var pendingSessionDeletionRetry: SessionTermination?
+        /// 세션 종료 작업 진행 여부
+        var sessionTransitionInFlight: Bool
+
         public init(
             userName: String = "",
             userImageUrl: String? = nil,
@@ -47,7 +55,11 @@ public struct TrainerMypageFeature {
             appPushNotificationAllowed: Bool = false,
             versionInfo: String = "",
             view_popUp: PopUp? = nil,
-            view_isPopUpPresented: Bool = false
+            view_isPopUpPresented: Bool = false,
+            pendingDomainCacheClearRetry: SessionTermination? = nil,
+            pendingImageCachePurgeRetry: SessionTermination? = nil,
+            pendingSessionDeletionRetry: SessionTermination? = nil,
+            sessionTransitionInFlight: Bool = false
         ) {
             self.userName = userName
             self.userImageUrl = userImageUrl
@@ -57,13 +69,18 @@ public struct TrainerMypageFeature {
             self.versionInfo = versionInfo
             self.view_popUp = view_popUp
             self.view_isPopUpPresented = view_isPopUpPresented
+            self.pendingDomainCacheClearRetry = pendingDomainCacheClearRetry
+            self.pendingImageCachePurgeRetry = pendingImageCachePurgeRetry
+            self.pendingSessionDeletionRetry = pendingSessionDeletionRetry
+            self.sessionTransitionInFlight = sessionTransitionInFlight
         }
     }
-    
+
     @Dependency(\.userUseCase) private var userUseCase: UserUseCase
     @Dependency(\.sessionStorageClient) private var sessionStorageClient
+    @Dependency(\.remoteImageCacheClient) private var remoteImageCacheClient
     @Dependency(\.screenPerformanceMetricsRecorder) private var screenPerformanceMetricsRecorder
-    
+
     public enum Action: Sendable, ViewAction {
         /// 뷰에서 발생한 액션을 처리합니다.
         case view(View)
@@ -79,7 +96,19 @@ public struct TrainerMypageFeature {
         case setPopUpStatus(PopUp?)
         /// 네비게이션 여부 설정
         case setNavigating(RoutingScreen)
-        
+        case sessionTerminationCompleted(SessionTermination)
+        case sessionTerminationFailed(SessionTermination)
+        case retryDomainCacheClear
+        case domainCacheClearSucceeded(SessionTermination)
+        case domainCacheClearFailed(SessionTermination)
+        case retryImageCachePurge
+        case imageCachePurgeSucceeded(SessionTermination)
+        case imageCachePurgeFailed(SessionTermination)
+        case deleteStoredSession(SessionTermination)
+        case storedSessionDeletionSucceeded(SessionTermination)
+        case storedSessionDeletionFailed(SessionTermination)
+        case retryStoredSessionDeletion
+
         @CasePathable
         public enum View: Sendable, BindableAction {
             /// 바인딩할 액션을 처리 (알람)
@@ -103,7 +132,7 @@ public struct TrainerMypageFeature {
             /// 표시될 때
             case onAppear
         }
-        
+
         @CasePathable
         public enum APIAction: Sendable {
             /// 로그아웃 API
@@ -114,62 +143,62 @@ public struct TrainerMypageFeature {
             case myPageInfo
         }
     }
-    
+
     public init() { }
-    
+
     public var body: some ReducerOf<Self> {
         BindingReducer(action: \.view)
-        
+
         Reduce { state, action in
             switch action {
             case .view(let action):
                 switch action {
                 case .binding(\.appPushNotificationAllowed):
                     return self.getAppPushNotificationAllowed(state: &state, tryToggle: true)
-                    
+
                 case .binding:
                     return .none
-                    
+
                 case .tapEditInfoButton:
                     return .send(.setNavigating(.mypageInfoEdit))
-                                        
+
                 case .tapTOSButton:
                     if let url = URL(string: AppLinks.termsOfService) {
                         UIApplication.shared.open(url)
                     }
                     return .none
-                    
+
                 case .tapPrivacyPolicyButton:
                     if let url = URL(string: AppLinks.privacyPolicy) {
                         UIApplication.shared.open(url)
                     }
                     return .none
-                    
+
                 case .tapOpenSourceLicenseButton:
                     if let url = URL(string: AppLinks.openSourceLicense) {
                         UIApplication.shared.open(url)
                     }
                     return .none
-                    
+
                 case .tapLogoutButton:
                     return .send(.setPopUpStatus(.logout))
-                    
+
                 case .tapWithdrawButton:
                     return .send(.setPopUpStatus(.withdraw))
-                    
+
                 case .tapPupUpSecondaryButton(let popUp):
                     guard popUp != nil else { return .none }
                     return .send(.setPopUpStatus(nil))
-                    
+
                 case .tapPopUpPrimaryButton(let popUp):
                     guard let popUp else { return .none }
                     switch popUp {
                     case .logout:
-                        return .send(.api(.logout))
-                        
+                        return beginSessionTermination(.logout, state: &state)
+
                     case .withdraw:
-                        return .send(.api(.withdraw))
-                        
+                        return beginSessionTermination(.withdraw, state: &state)
+
                     case .logoutCompleted, .withdrawCompleted:
                         state.$hidePopupUntil.withLock { $0 = nil }
                         state.$isConnected.withLock { $0 = false }
@@ -178,7 +207,7 @@ public struct TrainerMypageFeature {
                             .send(.setNavigating(.onboardingLogin))
                         )
                     }
-                    
+
                 case .onAppear:
                     screenPerformanceMetricsRecorder.mark(screen: "trainer_my_page", marker: "appear")
                     return .merge(
@@ -186,23 +215,31 @@ public struct TrainerMypageFeature {
                         .send(.api(.myPageInfo))
                     )
                 }
-                
+
             case .api(let action):
                 switch action {
                 case .logout:
                     return .run { send in
-                        try await userUseCase.postLogout()
-                        try sessionStorageClient.deleteSessionId()
-                        await send(.setPopUpStatus(.logoutCompleted))
+                        do {
+                            try await userUseCase.postLogout()
+                            await send(.sessionTerminationCompleted(.logout))
+                        } catch {
+                            SessionLifecycleLog.remoteMutationFailed(boundary: "trainer_logout", error: error)
+                            await send(.sessionTerminationFailed(.logout))
+                        }
                     }
-                    
+
                 case .withdraw:
                     return .run { send in
-                        try await userUseCase.postWithdrawal()
-                        try sessionStorageClient.deleteSessionId()
-                        await send(.setPopUpStatus(.withdrawCompleted))
+                        do {
+                            try await userUseCase.postWithdrawal()
+                            await send(.sessionTerminationCompleted(.withdraw))
+                        } catch {
+                            SessionLifecycleLog.remoteMutationFailed(boundary: "trainer_withdrawal", error: error)
+                            await send(.sessionTerminationFailed(.withdraw))
+                        }
                     }
-                    
+
                 case .myPageInfo:
                     return .run { send in
                         let result: UserMyPageEntity = try await userUseCase.getMyPageInfo()
@@ -210,7 +247,81 @@ public struct TrainerMypageFeature {
                         await send(.setMyPageInfo(info))
                     }
                 }
-                
+
+            case let .sessionTerminationCompleted(termination):
+                return clearDomainCache(for: termination)
+
+            case .sessionTerminationFailed:
+                state.sessionTransitionInFlight = false
+                return .none
+
+            case .retryDomainCacheClear:
+                guard let termination = state.pendingDomainCacheClearRetry else {
+                    state.sessionTransitionInFlight = false
+                    return .none
+                }
+                return clearDomainCache(for: termination)
+
+            case let .domainCacheClearSucceeded(termination):
+                state.pendingDomainCacheClearRetry = nil
+                return purgeImageCache(for: termination)
+
+            case let .domainCacheClearFailed(termination):
+                state.pendingDomainCacheClearRetry = termination
+                state.sessionTransitionInFlight = false
+                return .none
+
+            case let .imageCachePurgeSucceeded(termination):
+                state.pendingImageCachePurgeRetry = nil
+                return .send(.deleteStoredSession(termination))
+
+            case let .imageCachePurgeFailed(termination):
+                state.pendingImageCachePurgeRetry = termination
+                state.sessionTransitionInFlight = false
+                return .none
+
+            case let .deleteStoredSession(termination):
+                return .run { send in
+                    do {
+                        try sessionStorageClient.deleteSessionId()
+                        await send(.storedSessionDeletionSucceeded(termination))
+                    } catch {
+                        SessionLifecycleLog.sessionDeletionFailed(
+                            boundary: termination == .logout ? "trainer_logout" : "trainer_withdrawal",
+                            error: error
+                        )
+                        await send(.storedSessionDeletionFailed(termination))
+                    }
+                }
+
+            case let .storedSessionDeletionSucceeded(termination):
+                state.pendingSessionDeletionRetry = nil
+                state.sessionTransitionInFlight = false
+                return .send(
+                    .setPopUpStatus(
+                        termination == .logout ? .logoutCompleted : .withdrawCompleted
+                    )
+                )
+
+            case let .storedSessionDeletionFailed(termination):
+                state.pendingSessionDeletionRetry = termination
+                state.sessionTransitionInFlight = false
+                return .none
+
+            case .retryStoredSessionDeletion:
+                guard let termination = state.pendingSessionDeletionRetry else {
+                    state.sessionTransitionInFlight = false
+                    return .none
+                }
+                return .send(.deleteStoredSession(termination))
+
+            case .retryImageCachePurge:
+                guard let termination = state.pendingImageCachePurgeRetry else {
+                    state.sessionTransitionInFlight = false
+                    return .none
+                }
+                return purgeImageCache(for: termination)
+
             case .setMyPageInfo(let myPageInfo):
                 state.userName = myPageInfo.name
                 state.userImageUrl = myPageInfo.profileImageUrl
@@ -220,16 +331,16 @@ public struct TrainerMypageFeature {
                 }
                 screenPerformanceMetricsRecorder.mark(screen: "trainer_my_page", marker: "content_ready")
                 return .none
-                
+
             case .setPopUpStatus(let popUp):
                 state.view_popUp = popUp
                 state.view_isPopUpPresented = popUp != nil
                 return .none
-                
+
             case .setAppPushNotificationAllowed(let isAllowed):
                 state.appPushNotificationAllowed = isAllowed
                 return .none
-                
+
             case .sendAppPushNotificationSetting:
                 if let url = URL(string: UIApplication.openSettingsURLString) {
                     UIApplication.shared.open(url)
@@ -238,6 +349,61 @@ public struct TrainerMypageFeature {
 
             case .setNavigating:
                 return .none
+            }
+        }
+    }
+
+    private func beginSessionTermination(
+        _ termination: SessionTermination,
+        state: inout State
+    ) -> Effect<Action> {
+        guard state.sessionTransitionInFlight == false else { return .none }
+        state.sessionTransitionInFlight = true
+
+        if state.pendingSessionDeletionRetry == termination {
+            return .send(.retryStoredSessionDeletion)
+        }
+        if state.pendingImageCachePurgeRetry == termination {
+            return .send(.retryImageCachePurge)
+        }
+        if state.pendingDomainCacheClearRetry == termination {
+            return .send(.retryDomainCacheClear)
+        }
+
+        switch termination {
+        case .logout:
+            return .send(.api(.logout))
+        case .withdraw:
+            return .send(.api(.withdraw))
+        }
+    }
+
+    private func clearDomainCache(for termination: SessionTermination) -> Effect<Action> {
+        .run { send in
+            do {
+                try await userUseCase.clearSessionCaches()
+                await send(.domainCacheClearSucceeded(termination))
+            } catch {
+                SessionLifecycleLog.domainCacheClearFailed(
+                    boundary: termination == .logout ? "trainer_logout_domain" : "trainer_withdrawal_domain",
+                    error: error
+                )
+                await send(.domainCacheClearFailed(termination))
+            }
+        }
+    }
+
+    private func purgeImageCache(for termination: SessionTermination) -> Effect<Action> {
+        .run { send in
+            do {
+                try await remoteImageCacheClient.purgeUserData()
+                await send(.imageCachePurgeSucceeded(termination))
+            } catch {
+                SessionLifecycleLog.purgeFailed(
+                    boundary: termination == .logout ? "trainer_logout" : "trainer_withdrawal",
+                    error: error
+                )
+                await send(.imageCachePurgeFailed(termination))
             }
         }
     }
@@ -268,6 +434,11 @@ extension TrainerMypageFeature {
 }
 
 public extension TrainerMypageFeature {
+    enum SessionTermination: Equatable, Sendable {
+        case logout
+        case withdraw
+    }
+
     /// 트레이너 마이페이지 팝업
     enum PopUp: Equatable, Sendable {
         /// 로그아웃
@@ -278,7 +449,7 @@ public extension TrainerMypageFeature {
         case withdraw
         /// 회원 탈퇴 완료
         case withdrawCompleted
-        
+
         var nextPopUp: PopUp? {
             switch self {
             case .logout:
@@ -289,7 +460,7 @@ public extension TrainerMypageFeature {
                 return nil
             }
         }
-        
+
         var title: String {
             switch self {
             case .logout:
@@ -302,7 +473,7 @@ public extension TrainerMypageFeature {
                 return "계정 탈퇴가 완료되었어요"
             }
         }
-        
+
         var message: String {
             switch self {
             case .logout:
@@ -315,17 +486,17 @@ public extension TrainerMypageFeature {
                 return "다음에 더 폭발적인 케미로 다시 만나요! 💣"
             }
         }
-        
+
         var alertIcon: Bool {
             switch self {
             case .logout, .withdraw:
                 return true
-                
+
             case .logoutCompleted, .withdrawCompleted:
                 return false
             }
         }
-        
+
         var secondaryAction: Action.View? {
             switch self {
             case .logout, .withdraw:
@@ -334,7 +505,7 @@ public extension TrainerMypageFeature {
                 return nil
             }
         }
-        
+
         var primaryAction: Action.View {
             return .tapPopUpPrimaryButton(popUp: self)
         }
