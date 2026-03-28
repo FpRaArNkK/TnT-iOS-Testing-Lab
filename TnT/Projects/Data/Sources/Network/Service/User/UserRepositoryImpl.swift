@@ -17,6 +17,7 @@ public struct UserRepositoryImpl: UserRepository {
     private let cacheStore: any UserDomainCacheStoring
     private let sessionTokenClient: SessionTokenClient
     private let cacheMetricsRecorder: RepositoryCacheMetricsRecorder
+    private let sessionCacheClient: SessionDomainCacheClient
     private let cacheFreshTimeInterval: TimeInterval
     private let cacheStaleFallbackTimeInterval: TimeInterval
     
@@ -25,7 +26,8 @@ public struct UserRepositoryImpl: UserRepository {
             networkService: NetworkService.shared,
             cacheStore: UserDomainCacheStore.live,
             sessionTokenClient: .live,
-            cacheMetricsRecorder: .performanceIfEnabled
+            cacheMetricsRecorder: .performanceIfEnabled,
+            sessionCacheClient: .live
         )
     }
 
@@ -34,6 +36,7 @@ public struct UserRepositoryImpl: UserRepository {
         cacheStore: any UserDomainCacheStoring = UserDomainCacheStore.live,
         sessionTokenClient: SessionTokenClient = .live,
         cacheMetricsRecorder: RepositoryCacheMetricsRecorder = .noop,
+        sessionCacheClient: SessionDomainCacheClient = .noop,
         cacheFreshTimeInterval: TimeInterval = 60 * 5,
         cacheStaleFallbackTimeInterval: TimeInterval = 60 * 60 * 24
     ) {
@@ -41,6 +44,7 @@ public struct UserRepositoryImpl: UserRepository {
         self.cacheStore = cacheStore
         self.sessionTokenClient = sessionTokenClient
         self.cacheMetricsRecorder = cacheMetricsRecorder
+        self.sessionCacheClient = sessionCacheClient
         self.cacheFreshTimeInterval = cacheFreshTimeInterval
         self.cacheStaleFallbackTimeInterval = cacheStaleFallbackTimeInterval
     }
@@ -69,6 +73,10 @@ public struct UserRepositoryImpl: UserRepository {
             return .transportFailure
         }
     }
+
+    public func performSessionCacheMaintenance() async throws {
+        try await sessionCacheClient.performMaintenance()
+    }
     
     /// 소셜 로그인 요청을 수행
     public func postSocialLogin(_ entity: PostSocialEntity) async throws -> PostSocialLoginResEntity {
@@ -94,9 +102,6 @@ public struct UserRepositoryImpl: UserRepository {
             UserTargetType.postLogout,
             decodingType: EmptyResponse.self
         )
-        if let namespace: String = cacheNamespace {
-            try await cacheStore.clear(namespace: namespace)
-        }
     }
     
     /// 회원탈퇴 요청을 수행
@@ -105,20 +110,29 @@ public struct UserRepositoryImpl: UserRepository {
             UserTargetType.postWithdrawal,
             decodingType: EmptyResponse.self
         )
-        if let namespace: String = cacheNamespace {
-            try await cacheStore.clear(namespace: namespace)
-        }
+    }
+
+    /// 현재 세션에 속한 모든 도메인 캐시를 정리합니다.
+    public func clearSessionCaches() async throws {
+        guard let namespace: String = try resolveCacheNamespace() else { return }
+        try await sessionCacheClient.clear(namespace: namespace)
     }
     
     /// 마이페이지 요청을 수행
     public func getMyPageInfo() async throws -> UserMyPageEntity {
         let namespace: String? = cacheNamespace
+        let writePermit: SessionCacheWritePermit? = await sessionCacheClient.makeWritePermit(namespace: namespace)
 
         if let namespace,
-           let cached: UserMyPageEntity = try? await cacheStore.loadMyPageInfo(
+           let cached: UserMyPageEntity = try? await sessionCacheClient.loadIfAccessible(
             namespace: namespace,
-            maxAge: cacheFreshTimeInterval
-        ) {
+            operation: {
+                try await cacheStore.loadMyPageInfo(
+                    namespace: namespace,
+                    maxAge: cacheFreshTimeInterval
+                )
+            }
+           ) {
             recordCacheMetric("user.my_page_info", outcome: "fresh_hit")
             return cached
         }
@@ -131,8 +145,11 @@ public struct UserRepositoryImpl: UserRepository {
                 decodingType: GetMyPageInfoResDTO.self
             )
             let entity: UserMyPageEntity = response.toEntity()
-            if let namespace {
-                try? await cacheStore.saveMyPageInfo(entity, namespace: namespace)
+            if let namespace,
+               let writePermit {
+                _ = try? await sessionCacheClient.withWritePermit(writePermit) {
+                    try await cacheStore.saveMyPageInfo(entity, namespace: namespace)
+                }
             }
             recordCacheMetric("user.my_page_info", outcome: "network_refresh")
             return entity
@@ -140,10 +157,15 @@ public struct UserRepositoryImpl: UserRepository {
             guard error.allowsRepositoryStaleFallback else { throw error }
 
             if let namespace,
-               let cached: UserMyPageEntity = try? await cacheStore.loadMyPageInfo(
+               let cached: UserMyPageEntity = try? await sessionCacheClient.loadIfAccessible(
                 namespace: namespace,
-                maxAge: cacheStaleFallbackTimeInterval
-            ) {
+                operation: {
+                    try await cacheStore.loadMyPageInfo(
+                        namespace: namespace,
+                        maxAge: cacheStaleFallbackTimeInterval
+                    )
+                }
+               ) {
                 recordCacheMetric("user.my_page_info", outcome: "stale_fallback")
                 return cached
             }
@@ -158,7 +180,9 @@ public struct UserRepositoryImpl: UserRepository {
             decodingType: EmptyResponse.self
         )
         if let namespace: String = cacheNamespace {
-            try await cacheStore.clear(namespace: namespace)
+            try await sessionCacheClient.clear(namespace: namespace, scope: .user) {
+                try await cacheStore.clear(namespace: namespace)
+            }
         }
     }
 }
@@ -175,7 +199,11 @@ private extension UserRepositoryImpl {
     }
 
     var cacheNamespace: String? {
-        guard let sessionId: String = try? sessionTokenClient.readSessionId(),
+        try? resolveCacheNamespace()
+    }
+
+    func resolveCacheNamespace() throws -> String? {
+        guard let sessionId: String = try sessionTokenClient.readSessionId(),
               !sessionId.isEmpty else {
             return nil
         }

@@ -18,6 +18,10 @@ struct StubUserRepository: UserRepository {
         fatalError("Not used in validation tests")
     }
 
+    func performSessionCacheMaintenance() async throws {
+        fatalError("Not used in validation tests")
+    }
+
     func postSocialLogin(_ entity: PostSocialEntity) async throws -> PostSocialLoginResEntity {
         fatalError("Not used in validation tests")
     }
@@ -31,6 +35,10 @@ struct StubUserRepository: UserRepository {
     }
 
     func postWithdrawal() async throws {
+        fatalError("Not used in validation tests")
+    }
+
+    func clearSessionCaches() async throws {
         fatalError("Not used in validation tests")
     }
 

@@ -33,6 +33,7 @@ public struct TraineeRepositoryImpl: TraineeRepository {
     private let cacheStore: any TraineeDomainCacheStoring
     private let sessionTokenClient: SessionTokenClient
     private let cacheMetricsRecorder: RepositoryCacheMetricsRecorder
+    private let sessionCacheClient: SessionDomainCacheClient
     private let cacheFreshTimeInterval: TimeInterval
     private let cacheStaleFallbackTimeInterval: TimeInterval
     
@@ -41,7 +42,8 @@ public struct TraineeRepositoryImpl: TraineeRepository {
             networkService: NetworkService.shared,
             cacheStore: TraineeDomainCacheStore.live,
             sessionTokenClient: .live,
-            cacheMetricsRecorder: .performanceIfEnabled
+            cacheMetricsRecorder: .performanceIfEnabled,
+            sessionCacheClient: .live
         )
     }
 
@@ -50,6 +52,7 @@ public struct TraineeRepositoryImpl: TraineeRepository {
         cacheStore: any TraineeDomainCacheStoring = TraineeDomainCacheStore.live,
         sessionTokenClient: SessionTokenClient = .live,
         cacheMetricsRecorder: RepositoryCacheMetricsRecorder = .noop,
+        sessionCacheClient: SessionDomainCacheClient = .noop,
         cacheFreshTimeInterval: TimeInterval = 60 * 5,
         cacheStaleFallbackTimeInterval: TimeInterval = 60 * 60 * 24
     ) {
@@ -57,6 +60,7 @@ public struct TraineeRepositoryImpl: TraineeRepository {
         self.cacheStore = cacheStore
         self.sessionTokenClient = sessionTokenClient
         self.cacheMetricsRecorder = cacheMetricsRecorder
+        self.sessionCacheClient = sessionCacheClient
         self.cacheFreshTimeInterval = cacheFreshTimeInterval
         self.cacheStaleFallbackTimeInterval = cacheStaleFallbackTimeInterval
     }
@@ -75,20 +79,28 @@ public struct TraineeRepositoryImpl: TraineeRepository {
             decodingType: EmptyResponse.self
         )
         if let namespace: String = cacheNamespace {
-            try await cacheStore.clear(namespace: namespace)
+            try await sessionCacheClient.clear(namespace: namespace, scope: .trainee) {
+                try await cacheStore.clear(namespace: namespace)
+            }
         }
     }
     
     public func getActiveDateList(startDate: String, endDate: String) async throws -> [Date] {
         let namespace: String? = cacheNamespace
+        let writePermit: SessionCacheWritePermit? = await sessionCacheClient.makeWritePermit(namespace: namespace)
 
         if let namespace,
-           let cached: [Date] = try? await cacheStore.loadActiveDateList(
+           let cached: [Date] = try? await sessionCacheClient.loadIfAccessible(
             namespace: namespace,
-            startDate: startDate,
-            endDate: endDate,
-            maxAge: cacheFreshTimeInterval
-        ) {
+            operation: {
+                try await cacheStore.loadActiveDateList(
+                    namespace: namespace,
+                    startDate: startDate,
+                    endDate: endDate,
+                    maxAge: cacheFreshTimeInterval
+                )
+            }
+           ) {
             recordCacheMetric("trainee.active_date_list", outcome: "fresh_hit")
             return cached
         }
@@ -101,13 +113,16 @@ public struct TraineeRepositoryImpl: TraineeRepository {
                 decodingType: GetActiveDateListResDTO.self
             )
             let dates: [Date] = response.toDates()
-            if let namespace {
-                try? await cacheStore.saveActiveDateList(
-                    dates,
-                    namespace: namespace,
-                    startDate: startDate,
-                    endDate: endDate
-                )
+            if let namespace,
+               let writePermit {
+                _ = try? await sessionCacheClient.withWritePermit(writePermit) {
+                    try await cacheStore.saveActiveDateList(
+                        dates,
+                        namespace: namespace,
+                        startDate: startDate,
+                        endDate: endDate
+                    )
+                }
             }
             recordCacheMetric("trainee.active_date_list", outcome: "network_refresh")
             return dates
@@ -115,12 +130,17 @@ public struct TraineeRepositoryImpl: TraineeRepository {
             guard error.allowsRepositoryStaleFallback else { throw error }
 
             if let namespace,
-               let cached: [Date] = try? await cacheStore.loadActiveDateList(
+               let cached: [Date] = try? await sessionCacheClient.loadIfAccessible(
                 namespace: namespace,
-                startDate: startDate,
-                endDate: endDate,
-                maxAge: cacheStaleFallbackTimeInterval
-            ) {
+                operation: {
+                    try await cacheStore.loadActiveDateList(
+                        namespace: namespace,
+                        startDate: startDate,
+                        endDate: endDate,
+                        maxAge: cacheStaleFallbackTimeInterval
+                    )
+                }
+               ) {
                 recordCacheMetric("trainee.active_date_list", outcome: "stale_fallback")
                 return cached
             }
@@ -130,13 +150,19 @@ public struct TraineeRepositoryImpl: TraineeRepository {
     
     public func getActiveDateDetail(date: String) async throws -> TraineeActiveDateDetailEntity {
         let namespace: String? = cacheNamespace
+        let writePermit: SessionCacheWritePermit? = await sessionCacheClient.makeWritePermit(namespace: namespace)
 
         if let namespace,
-           let cached: TraineeActiveDateDetailEntity = try? await cacheStore.loadActiveDateDetail(
+           let cached: TraineeActiveDateDetailEntity = try? await sessionCacheClient.loadIfAccessible(
             namespace: namespace,
-            date: date,
-            maxAge: cacheFreshTimeInterval
-        ) {
+            operation: {
+                try await cacheStore.loadActiveDateDetail(
+                    namespace: namespace,
+                    date: date,
+                    maxAge: cacheFreshTimeInterval
+                )
+            }
+           ) {
             recordCacheMetric("trainee.active_date_detail", outcome: "fresh_hit")
             return cached
         }
@@ -149,12 +175,15 @@ public struct TraineeRepositoryImpl: TraineeRepository {
                 decodingType: GetActiveDateDetailResDTO.self
             )
             let entity: TraineeActiveDateDetailEntity = response.toEntity()
-            if let namespace {
-                try? await cacheStore.saveActiveDateDetail(
-                    entity,
-                    namespace: namespace,
-                    date: date
-                )
+            if let namespace,
+               let writePermit {
+                _ = try? await sessionCacheClient.withWritePermit(writePermit) {
+                    try await cacheStore.saveActiveDateDetail(
+                        entity,
+                        namespace: namespace,
+                        date: date
+                    )
+                }
             }
             recordCacheMetric("trainee.active_date_detail", outcome: "network_refresh")
             return entity
@@ -162,11 +191,16 @@ public struct TraineeRepositoryImpl: TraineeRepository {
             guard error.allowsRepositoryStaleFallback else { throw error }
 
             if let namespace,
-               let cached: TraineeActiveDateDetailEntity = try? await cacheStore.loadActiveDateDetail(
+               let cached: TraineeActiveDateDetailEntity = try? await sessionCacheClient.loadIfAccessible(
                 namespace: namespace,
-                date: date,
-                maxAge: cacheStaleFallbackTimeInterval
-            ) {
+                operation: {
+                    try await cacheStore.loadActiveDateDetail(
+                        namespace: namespace,
+                        date: date,
+                        maxAge: cacheStaleFallbackTimeInterval
+                    )
+                }
+               ) {
                 recordCacheMetric("trainee.active_date_detail", outcome: "stale_fallback")
                 return cached
             }
@@ -176,13 +210,19 @@ public struct TraineeRepositoryImpl: TraineeRepository {
     
     public func getDietRecordDetail(dietId: Int) async throws -> RecordListItemEntity {
         let namespace: String? = cacheNamespace
+        let writePermit: SessionCacheWritePermit? = await sessionCacheClient.makeWritePermit(namespace: namespace)
 
         if let namespace,
-           let cached: RecordListItemEntity = try? await cacheStore.loadDietRecordDetail(
+           let cached: RecordListItemEntity = try? await sessionCacheClient.loadIfAccessible(
             namespace: namespace,
-            dietId: dietId,
-            maxAge: cacheFreshTimeInterval
-        ) {
+            operation: {
+                try await cacheStore.loadDietRecordDetail(
+                    namespace: namespace,
+                    dietId: dietId,
+                    maxAge: cacheFreshTimeInterval
+                )
+            }
+           ) {
             recordCacheMetric("trainee.diet_record_detail", outcome: "fresh_hit")
             return cached
         }
@@ -195,12 +235,15 @@ public struct TraineeRepositoryImpl: TraineeRepository {
                 decodingType: DietResDTO.self
             )
             let entity: RecordListItemEntity = response.toEntity()
-            if let namespace {
-                try? await cacheStore.saveDietRecordDetail(
-                    entity,
-                    namespace: namespace,
-                    dietId: dietId
-                )
+            if let namespace,
+               let writePermit {
+                _ = try? await sessionCacheClient.withWritePermit(writePermit) {
+                    try await cacheStore.saveDietRecordDetail(
+                        entity,
+                        namespace: namespace,
+                        dietId: dietId
+                    )
+                }
             }
             recordCacheMetric("trainee.diet_record_detail", outcome: "network_refresh")
             return entity
@@ -208,11 +251,16 @@ public struct TraineeRepositoryImpl: TraineeRepository {
             guard error.allowsRepositoryStaleFallback else { throw error }
 
             if let namespace,
-               let cached: RecordListItemEntity = try? await cacheStore.loadDietRecordDetail(
+               let cached: RecordListItemEntity = try? await sessionCacheClient.loadIfAccessible(
                 namespace: namespace,
-                dietId: dietId,
-                maxAge: cacheStaleFallbackTimeInterval
-            ) {
+                operation: {
+                    try await cacheStore.loadDietRecordDetail(
+                        namespace: namespace,
+                        dietId: dietId,
+                        maxAge: cacheStaleFallbackTimeInterval
+                    )
+                }
+               ) {
                 recordCacheMetric("trainee.diet_record_detail", outcome: "stale_fallback")
                 return cached
             }

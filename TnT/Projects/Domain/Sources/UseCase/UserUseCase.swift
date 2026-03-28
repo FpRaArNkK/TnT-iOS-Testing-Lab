@@ -39,10 +39,12 @@ public protocol UserUseCase {
     // MARK: API Call
     func getSessionCheck() async throws -> SessionCheckEntity
     func getSessionCheckOutcome() async -> SessionCheckOutcome
+    func performSessionCacheMaintenance() async throws
     func postSocialLogin(_ entity: PostSocialEntity) async throws -> PostSocialLoginResEntity
     func postSignUp(_ entity: PostSignUpEntity) async throws -> PostSignUpResEntity
     func postLogout() async throws
     func postWithdrawal() async throws
+    func clearSessionCaches() async throws
     func getMyPageInfo() async throws -> UserMyPageEntity
     func putMyInfo(_ entity: EditUserInfoEntity) async throws
 }
@@ -143,6 +145,10 @@ extension DefaultUserUseCase: UserRepository {
     public func getSessionCheckOutcome() async -> SessionCheckOutcome {
         return await userRepostiory.getSessionCheckOutcome()
     }
+
+    public func performSessionCacheMaintenance() async throws {
+        try await userRepostiory.performSessionCacheMaintenance()
+    }
     
     public func postSocialLogin(_ entity: PostSocialEntity) async throws -> PostSocialLoginResEntity {
         return try await userRepostiory.postSocialLogin(entity)
@@ -158,6 +164,10 @@ extension DefaultUserUseCase: UserRepository {
     
     public func postWithdrawal() async throws {
         try await userRepostiory.postWithdrawal()
+    }
+
+    public func clearSessionCaches() async throws {
+        try await userRepostiory.clearSessionCaches()
     }
     
     public func getMyPageInfo() async throws -> UserMyPageEntity {

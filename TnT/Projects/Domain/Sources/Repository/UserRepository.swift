@@ -18,6 +18,9 @@ public protocol UserRepository {
 
     /// 앱 bootstrap에서 바로 사용할 수 있는 세션 확인 결과
     func getSessionCheckOutcome() async -> SessionCheckOutcome
+
+    /// 저장된 세션 유무와 관계없이 실행하는 세션 캐시 유지보수
+    func performSessionCacheMaintenance() async throws
     
     /// 소셜 로그인 요청
     /// - Parameter entity: 소셜 로그인 요청에 필요한 데이터
@@ -39,6 +42,10 @@ public protocol UserRepository {
     /// 회원탈퇴 요청
     /// - Throws: 네트워크 오류 또는 서버에서 반환한 오류를 발생시킬 수 있음
     func postWithdrawal() async throws
+
+    /// 현재 세션에 속한 도메인 캐시 정리
+    /// - Throws: 캐시 저장소 정리 중 발생한 오류
+    func clearSessionCaches() async throws
     
     /// 마이페이지 정보 요청
     /// - Returns: 마이페이지 표시에 필요한 응답 entity

@@ -18,6 +18,7 @@ public struct TrainerRepositoryImpl: TrainerRepository {
     private let cacheStore: any TrainerDomainCacheStoring
     private let sessionTokenClient: SessionTokenClient
     private let cacheMetricsRecorder: RepositoryCacheMetricsRecorder
+    private let sessionCacheClient: SessionDomainCacheClient
     private let cacheFreshTimeInterval: TimeInterval
     private let cacheStaleFallbackTimeInterval: TimeInterval
     
@@ -26,7 +27,8 @@ public struct TrainerRepositoryImpl: TrainerRepository {
             networkService: NetworkService.shared,
             cacheStore: TrainerDomainCacheStore.live,
             sessionTokenClient: .live,
-            cacheMetricsRecorder: .performanceIfEnabled
+            cacheMetricsRecorder: .performanceIfEnabled,
+            sessionCacheClient: .live
         )
     }
 
@@ -35,6 +37,7 @@ public struct TrainerRepositoryImpl: TrainerRepository {
         cacheStore: any TrainerDomainCacheStoring = TrainerDomainCacheStore.live,
         sessionTokenClient: SessionTokenClient = .live,
         cacheMetricsRecorder: RepositoryCacheMetricsRecorder = .noop,
+        sessionCacheClient: SessionDomainCacheClient = .noop,
         cacheFreshTimeInterval: TimeInterval = 60 * 5,
         cacheStaleFallbackTimeInterval: TimeInterval = 60 * 60 * 24
     ) {
@@ -42,6 +45,7 @@ public struct TrainerRepositoryImpl: TrainerRepository {
         self.cacheStore = cacheStore
         self.sessionTokenClient = sessionTokenClient
         self.cacheMetricsRecorder = cacheMetricsRecorder
+        self.sessionCacheClient = sessionCacheClient
         self.cacheFreshTimeInterval = cacheFreshTimeInterval
         self.cacheStaleFallbackTimeInterval = cacheStaleFallbackTimeInterval
     }
@@ -72,13 +76,19 @@ public struct TrainerRepositoryImpl: TrainerRepository {
     
     public func getDateSessionList(date: String) async throws -> GetDateSessionListEntity {
         let namespace: String? = cacheNamespace
+        let writePermit: SessionCacheWritePermit? = await sessionCacheClient.makeWritePermit(namespace: namespace)
 
         if let namespace,
-           let cached: GetDateSessionListEntity = try? await cacheStore.loadDateSessionList(
+           let cached: GetDateSessionListEntity = try? await sessionCacheClient.loadIfAccessible(
             namespace: namespace,
-            date: date,
-            maxAge: cacheFreshTimeInterval
-        ) {
+            operation: {
+                try await cacheStore.loadDateSessionList(
+                    namespace: namespace,
+                    date: date,
+                    maxAge: cacheFreshTimeInterval
+                )
+            }
+           ) {
             recordCacheMetric("trainer.date_session_list", outcome: "fresh_hit")
             return cached
         }
@@ -91,12 +101,15 @@ public struct TrainerRepositoryImpl: TrainerRepository {
                 decodingType: GetDateSessionListDTO.self
             )
             let entity: GetDateSessionListEntity = response.toEntity()
-            if let namespace {
-                try? await cacheStore.saveDateSessionList(
-                    entity,
-                    namespace: namespace,
-                    date: date
-                )
+            if let namespace,
+               let writePermit {
+                _ = try? await sessionCacheClient.withWritePermit(writePermit) {
+                    try await cacheStore.saveDateSessionList(
+                        entity,
+                        namespace: namespace,
+                        date: date
+                    )
+                }
             }
             recordCacheMetric("trainer.date_session_list", outcome: "network_refresh")
             return entity
@@ -104,11 +117,16 @@ public struct TrainerRepositoryImpl: TrainerRepository {
             guard error.allowsRepositoryStaleFallback else { throw error }
 
             if let namespace,
-               let cached: GetDateSessionListEntity = try? await cacheStore.loadDateSessionList(
+               let cached: GetDateSessionListEntity = try? await sessionCacheClient.loadIfAccessible(
                 namespace: namespace,
-                date: date,
-                maxAge: cacheStaleFallbackTimeInterval
-            ) {
+                operation: {
+                    try await cacheStore.loadDateSessionList(
+                        namespace: namespace,
+                        date: date,
+                        maxAge: cacheStaleFallbackTimeInterval
+                    )
+                }
+               ) {
                 recordCacheMetric("trainer.date_session_list", outcome: "stale_fallback")
                 return cached
             }
@@ -118,14 +136,20 @@ public struct TrainerRepositoryImpl: TrainerRepository {
     
     public func getMonthlyLessonList(year: Int, month: Int) async throws -> [DailyLessonCountEntity] {
         let namespace: String? = cacheNamespace
+        let writePermit: SessionCacheWritePermit? = await sessionCacheClient.makeWritePermit(namespace: namespace)
 
         if let namespace,
-           let cached: [DailyLessonCountEntity] = try? await cacheStore.loadMonthlyLessonList(
+           let cached: [DailyLessonCountEntity] = try? await sessionCacheClient.loadIfAccessible(
             namespace: namespace,
-            year: year,
-            month: month,
-            maxAge: cacheFreshTimeInterval
-        ) {
+            operation: {
+                try await cacheStore.loadMonthlyLessonList(
+                    namespace: namespace,
+                    year: year,
+                    month: month,
+                    maxAge: cacheFreshTimeInterval
+                )
+            }
+           ) {
             recordCacheMetric("trainer.monthly_lesson_list", outcome: "fresh_hit")
             return cached
         }
@@ -138,13 +162,16 @@ public struct TrainerRepositoryImpl: TrainerRepository {
                 decodingType: GetMonthlyLessonListResDTO.self
             )
             let entity: [DailyLessonCountEntity] = response.toEntity()
-            if let namespace {
-                try? await cacheStore.saveMonthlyLessonList(
-                    entity,
-                    namespace: namespace,
-                    year: year,
-                    month: month
-                )
+            if let namespace,
+               let writePermit {
+                _ = try? await sessionCacheClient.withWritePermit(writePermit) {
+                    try await cacheStore.saveMonthlyLessonList(
+                        entity,
+                        namespace: namespace,
+                        year: year,
+                        month: month
+                    )
+                }
             }
             recordCacheMetric("trainer.monthly_lesson_list", outcome: "network_refresh")
             return entity
@@ -152,12 +179,17 @@ public struct TrainerRepositoryImpl: TrainerRepository {
             guard error.allowsRepositoryStaleFallback else { throw error }
 
             if let namespace,
-               let cached: [DailyLessonCountEntity] = try? await cacheStore.loadMonthlyLessonList(
+               let cached: [DailyLessonCountEntity] = try? await sessionCacheClient.loadIfAccessible(
                 namespace: namespace,
-                year: year,
-                month: month,
-                maxAge: cacheStaleFallbackTimeInterval
-            ) {
+                operation: {
+                    try await cacheStore.loadMonthlyLessonList(
+                        namespace: namespace,
+                        year: year,
+                        month: month,
+                        maxAge: cacheStaleFallbackTimeInterval
+                    )
+                }
+               ) {
                 recordCacheMetric("trainer.monthly_lesson_list", outcome: "stale_fallback")
                 return cached
             }
@@ -167,14 +199,20 @@ public struct TrainerRepositoryImpl: TrainerRepository {
     
     public func getConnectedTraineeInfo(trainerId: Int64, traineeId: Int64) async throws -> ConnectedTraineeInfoEntity {
         let namespace: String? = cacheNamespace
+        let writePermit: SessionCacheWritePermit? = await sessionCacheClient.makeWritePermit(namespace: namespace)
 
         if let namespace,
-           let cached: ConnectedTraineeInfoEntity = try? await cacheStore.loadConnectedTraineeInfo(
+           let cached: ConnectedTraineeInfoEntity = try? await sessionCacheClient.loadIfAccessible(
             namespace: namespace,
-            trainerId: trainerId,
-            traineeId: traineeId,
-            maxAge: cacheFreshTimeInterval
-        ) {
+            operation: {
+                try await cacheStore.loadConnectedTraineeInfo(
+                    namespace: namespace,
+                    trainerId: trainerId,
+                    traineeId: traineeId,
+                    maxAge: cacheFreshTimeInterval
+                )
+            }
+           ) {
             recordCacheMetric("trainer.connected_trainee_info", outcome: "fresh_hit")
             return cached
         }
@@ -187,13 +225,16 @@ public struct TrainerRepositoryImpl: TrainerRepository {
                 decodingType: GetConnectedTraineeInfoResponseDTO.self
             )
             let entity: ConnectedTraineeInfoEntity = response.toEntity()
-            if let namespace {
-                try? await cacheStore.saveConnectedTraineeInfo(
-                    entity,
-                    namespace: namespace,
-                    trainerId: trainerId,
-                    traineeId: traineeId
-                )
+            if let namespace,
+               let writePermit {
+                _ = try? await sessionCacheClient.withWritePermit(writePermit) {
+                    try await cacheStore.saveConnectedTraineeInfo(
+                        entity,
+                        namespace: namespace,
+                        trainerId: trainerId,
+                        traineeId: traineeId
+                    )
+                }
             }
             recordCacheMetric("trainer.connected_trainee_info", outcome: "network_refresh")
             return entity
@@ -201,12 +242,17 @@ public struct TrainerRepositoryImpl: TrainerRepository {
             guard error.allowsRepositoryStaleFallback else { throw error }
 
             if let namespace,
-               let cached: ConnectedTraineeInfoEntity = try? await cacheStore.loadConnectedTraineeInfo(
+               let cached: ConnectedTraineeInfoEntity = try? await sessionCacheClient.loadIfAccessible(
                 namespace: namespace,
-                trainerId: trainerId,
-                traineeId: traineeId,
-                maxAge: cacheStaleFallbackTimeInterval
-            ) {
+                operation: {
+                    try await cacheStore.loadConnectedTraineeInfo(
+                        namespace: namespace,
+                        trainerId: trainerId,
+                        traineeId: traineeId,
+                        maxAge: cacheStaleFallbackTimeInterval
+                    )
+                }
+               ) {
                 recordCacheMetric("trainer.connected_trainee_info", outcome: "stale_fallback")
                 return cached
             }
@@ -216,12 +262,18 @@ public struct TrainerRepositoryImpl: TrainerRepository {
     
     public func getActiveTraineesList() async throws -> GetActiveTraineesListResEntity {
         let namespace: String? = cacheNamespace
+        let writePermit: SessionCacheWritePermit? = await sessionCacheClient.makeWritePermit(namespace: namespace)
 
         if let namespace,
-           let cached: GetActiveTraineesListResEntity = try? await cacheStore.loadActiveTraineesList(
+           let cached: GetActiveTraineesListResEntity = try? await sessionCacheClient.loadIfAccessible(
             namespace: namespace,
-            maxAge: cacheFreshTimeInterval
-        ) {
+            operation: {
+                try await cacheStore.loadActiveTraineesList(
+                    namespace: namespace,
+                    maxAge: cacheFreshTimeInterval
+                )
+            }
+           ) {
             recordCacheMetric("trainer.active_trainees_list", outcome: "fresh_hit")
             return cached
         }
@@ -234,8 +286,11 @@ public struct TrainerRepositoryImpl: TrainerRepository {
                 decodingType: GetActiveTraineesListResDTO.self
             )
             let entity: GetActiveTraineesListResEntity = response.toEntity()
-            if let namespace {
-                try? await cacheStore.saveActiveTraineesList(entity, namespace: namespace)
+            if let namespace,
+               let writePermit {
+                _ = try? await sessionCacheClient.withWritePermit(writePermit) {
+                    try await cacheStore.saveActiveTraineesList(entity, namespace: namespace)
+                }
             }
             recordCacheMetric("trainer.active_trainees_list", outcome: "network_refresh")
             return entity
@@ -243,10 +298,15 @@ public struct TrainerRepositoryImpl: TrainerRepository {
             guard error.allowsRepositoryStaleFallback else { throw error }
 
             if let namespace,
-               let cached: GetActiveTraineesListResEntity = try? await cacheStore.loadActiveTraineesList(
+               let cached: GetActiveTraineesListResEntity = try? await sessionCacheClient.loadIfAccessible(
                 namespace: namespace,
-                maxAge: cacheStaleFallbackTimeInterval
-            ) {
+                operation: {
+                    try await cacheStore.loadActiveTraineesList(
+                        namespace: namespace,
+                        maxAge: cacheStaleFallbackTimeInterval
+                    )
+                }
+               ) {
                 recordCacheMetric("trainer.active_trainees_list", outcome: "stale_fallback")
                 return cached
             }
@@ -260,7 +320,9 @@ public struct TrainerRepositoryImpl: TrainerRepository {
             decodingType: EmptyResponse.self
         )
         if let namespace: String = cacheNamespace {
-            try await cacheStore.clear(namespace: namespace)
+            try await sessionCacheClient.clear(namespace: namespace, scope: .trainer) {
+                try await cacheStore.clear(namespace: namespace)
+            }
         }
     }
     
@@ -270,7 +332,9 @@ public struct TrainerRepositoryImpl: TrainerRepository {
             decodingType: EmptyResponse.self
         )
         if let namespace: String = cacheNamespace {
-            try await cacheStore.clear(namespace: namespace)
+            try await sessionCacheClient.clear(namespace: namespace, scope: .trainer) {
+                try await cacheStore.clear(namespace: namespace)
+            }
         }
     }
 }

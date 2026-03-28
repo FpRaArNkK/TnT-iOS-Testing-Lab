@@ -71,6 +71,10 @@ actor UserDomainCacheStore: UserDomainCacheStoring {
     func clear(namespace: String) async throws {
         try await cacheEngine.clear(namespace: namespace)
     }
+
+    func performMaintenance() async throws {
+        try await cacheEngine.cleanupSnapshotsAcrossNamespaces()
+    }
 }
 
 private extension UserDomainCacheStore {
