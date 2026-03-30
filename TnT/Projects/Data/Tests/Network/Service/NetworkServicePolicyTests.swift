@@ -232,11 +232,11 @@ final class NetworkServicePolicyTests: XCTestCase {
     }
 
     func test_measurementContext_requiresCompleteValidEnvironment() {
-        XCTAssertNil(C10NetworkMeasurementContext.resolve(environment: [
+        XCTAssertNil(PerformanceMeasurementContext.resolve(environment: [
             "TNT_PERFORMANCE_MEASUREMENT_REMOTE_BASE_URL": "http://fixture.example:3002",
             "TNT_PERFORMANCE_MEASUREMENT_RUN_ID": "run-1"
         ]))
-        XCTAssertNil(C10NetworkMeasurementContext.resolve(environment: [
+        XCTAssertNil(PerformanceMeasurementContext.resolve(environment: [
             "TNT_PERFORMANCE_MEASUREMENT_REMOTE_BASE_URL": "not a url",
             "TNT_PERFORMANCE_MEASUREMENT_RUN_ID": "run-1",
             "TNT_PERFORMANCE_MEASUREMENT_COHORT_ID": "cohort-1",
@@ -244,7 +244,7 @@ final class NetworkServicePolicyTests: XCTestCase {
             "TNT_PERFORMANCE_MEASUREMENT_ITERATION_ID": "iteration-1"
         ]))
 
-        let context = C10NetworkMeasurementContext.resolve(environment: [
+        let context = PerformanceMeasurementContext.resolve(environment: [
             "TNT_PERFORMANCE_MEASUREMENT_REMOTE_BASE_URL": "http://fixture.example:3002/",
             "TNT_PERFORMANCE_MEASUREMENT_RUN_ID": "run-1",
             "TNT_PERFORMANCE_MEASUREMENT_COHORT_ID": "cohort-1",
@@ -262,7 +262,7 @@ final class NetworkServicePolicyTests: XCTestCase {
     #if !TNT_REAL_DEVICE_PERFORMANCE_MEASUREMENT
     func test_cacheNamespace_defaultBuild_ignoresMeasurementOverride() {
         XCTAssertEqual(
-            C10TrainerCacheNamespacePolicy.resolve(
+            MeasurementCacheNamespacePolicy.resolve(
                 storedSessionId: "stored-session",
                 environment: completeMeasurementEnvironment(cacheNamespace: "measurement-cache")
             ),
@@ -272,7 +272,7 @@ final class NetworkServicePolicyTests: XCTestCase {
 
     func test_authPolicy_defaultBuild_preservesStoredSession() {
         XCTAssertEqual(
-            C10MeasurementAuthPolicy.resolve(
+            PerformanceMeasurementAuthPolicy.resolve(
                 storedSessionId: "stored-session",
                 environment: completeMeasurementEnvironment(cacheNamespace: "measurement-cache")
             ),
@@ -282,7 +282,7 @@ final class NetworkServicePolicyTests: XCTestCase {
     #else
     func test_cacheNamespace_measurementBuild_usesIsolatedOverride() {
         XCTAssertEqual(
-            C10TrainerCacheNamespacePolicy.resolve(
+            MeasurementCacheNamespacePolicy.resolve(
                 storedSessionId: nil,
                 environment: completeMeasurementEnvironment(cacheNamespace: "measurement-cache")
             ),
@@ -297,7 +297,7 @@ final class NetworkServicePolicyTests: XCTestCase {
         environment.removeValue(forKey: "TNT_PERFORMANCE_MEASUREMENT_ITERATION_ID")
 
         XCTAssertNil(
-            C10TrainerCacheNamespacePolicy.resolve(
+            MeasurementCacheNamespacePolicy.resolve(
                 storedSessionId: nil,
                 environment: environment
             )
@@ -306,7 +306,7 @@ final class NetworkServicePolicyTests: XCTestCase {
 
     func test_authPolicy_measurementBuild_ignoresStoredSession() {
         XCTAssertNil(
-            C10MeasurementAuthPolicy.resolve(
+            PerformanceMeasurementAuthPolicy.resolve(
                 storedSessionId: "stored-session",
                 environment: completeMeasurementEnvironment(cacheNamespace: "measurement-cache")
             )
@@ -332,7 +332,7 @@ final class NetworkServicePolicyTests: XCTestCase {
             }
         }
 
-        XCTAssertEqual(C10NetworkMeasurementContext.current?.baseURL.absoluteString, "http://fixture.example:3002")
+        XCTAssertEqual(PerformanceMeasurementContext.current?.baseURL.absoluteString, "http://fixture.example:3002")
         XCTAssertEqual(UserTargetType.getMyPageInfo.baseURL.absoluteString, "http://fixture.example:3002")
         XCTAssertEqual(
             TrainerTargetType.getMonthlyLessonList(year: 2026, month: 7).baseURL.absoluteString,
@@ -345,9 +345,9 @@ final class NetworkServicePolicyTests: XCTestCase {
     }
     #endif
 
-    func test_request_withMeasurementContext_overridesTargetRunHeaderAndEmitsCorrelation() async throws {
+    func test_request_withMeasurementContext_appendsRunIdQueryAndEmitsCorrelation() async throws {
         var observations: [NetworkObservationEvent] = []
-        let context = C10NetworkMeasurementContext(
+        let context = PerformanceMeasurementContext(
             baseURL: URL(string: "http://fixture.example:3002")!,
             runId: "measurement-run",
             cohortId: "screening-trainer-home",
@@ -356,7 +356,13 @@ final class NetworkServicePolicyTests: XCTestCase {
         )
 
         URLProtocolStub.requestHandler = { request in
-            XCTAssertEqual(request.value(forHTTPHeaderField: "X-Performance-Run-Id"), "measurement-run")
+            let components = try XCTUnwrap(
+                URLComponents(url: request.url!, resolvingAgainstBaseURL: false)
+            )
+            XCTAssertEqual(
+                components.queryItems?.first(where: { $0.name == "runId" })?.value,
+                "measurement-run"
+            )
             let response = HTTPURLResponse(
                 url: request.url!,
                 statusCode: 200,
@@ -376,7 +382,7 @@ final class NetworkServicePolicyTests: XCTestCase {
         _ = try await sut.request(
             TestTarget(
                 interceptors: [ResponseValidatorInterceptor()],
-                headers: ["X-Performance-Run-Id": "target-run"]
+                headers: ["X-Test-Run-Id": "target-run"]
             ),
             decodingType: TestResponse.self
         )

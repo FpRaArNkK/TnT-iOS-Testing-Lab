@@ -8,7 +8,7 @@
 
 import Foundation
 
-struct C10NetworkMeasurementContext: Equatable {
+struct PerformanceMeasurementContext: Equatable {
     static let environmentKeys: [String] = [
         "TNT_PERFORMANCE_MEASUREMENT_REMOTE_BASE_URL",
         "TNT_PERFORMANCE_MEASUREMENT_RUN_ID",
@@ -23,7 +23,7 @@ struct C10NetworkMeasurementContext: Equatable {
     let flowId: String
     let iterationId: String
 
-    static func resolve(environment: [String: String]) -> C10NetworkMeasurementContext? {
+    static func resolve(environment: [String: String]) -> PerformanceMeasurementContext? {
         guard let baseURL: URL = normalizedBaseURL(environment["TNT_PERFORMANCE_MEASUREMENT_REMOTE_BASE_URL"]),
               let runId: String = nonempty(environment["TNT_PERFORMANCE_MEASUREMENT_RUN_ID"]),
               let cohortId: String = nonempty(environment["TNT_PERFORMANCE_MEASUREMENT_COHORT_ID"]),
@@ -32,7 +32,7 @@ struct C10NetworkMeasurementContext: Equatable {
             return nil
         }
 
-        return C10NetworkMeasurementContext(
+        return PerformanceMeasurementContext(
             baseURL: baseURL,
             runId: runId,
             cohortId: cohortId,
@@ -41,12 +41,12 @@ struct C10NetworkMeasurementContext: Equatable {
         )
     }
 
-    static var current: C10NetworkMeasurementContext? {
+    static var current: PerformanceMeasurementContext? {
         #if TNT_REAL_DEVICE_PERFORMANCE_MEASUREMENT
         let environment: [String: String] = ProcessInfo.processInfo.environment
         let measurementRequested: Bool = environmentKeys.contains { environment[$0] != nil }
         guard measurementRequested else { return nil }
-        guard let context: C10NetworkMeasurementContext = resolve(environment: environment) else {
+        guard let context: PerformanceMeasurementContext = resolve(environment: environment) else {
             preconditionFailure("Performance measurement requires a valid base URL, run, cohort, flow, and iteration identity")
         }
         return context
@@ -95,7 +95,7 @@ struct C10NetworkMeasurementContext: Equatable {
 struct Config {
     /// 개발 서버의 API Base URL
     static let apiBaseUrlDev: String = {
-        if let measurementContext: C10NetworkMeasurementContext = C10NetworkMeasurementContext.current {
+        if let measurementContext: PerformanceMeasurementContext = PerformanceMeasurementContext.current {
             return measurementContext.baseURL.absoluteString
         }
 

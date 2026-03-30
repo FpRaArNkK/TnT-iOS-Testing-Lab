@@ -11,9 +11,9 @@ import XCTest
 
 final class DomainCacheBackendBenchmarkTests: XCTestCase {
     func test_generateBackendMicroBenchmarkJSONWhenOutputPathIsSet() async throws {
-        guard let outputPath: String = ProcessInfo.processInfo.environment["TNT_C7_BACKEND_BENCHMARK_OUTPUT"],
+        guard let outputPath: String = ProcessInfo.processInfo.environment["TNT_DOMAIN_CACHE_BACKEND_BENCHMARK_OUTPUT"],
               outputPath.isEmpty == false else {
-            throw XCTSkip("Set TNT_C7_BACKEND_BENCHMARK_OUTPUT to write C7 backend micro-benchmark JSON.")
+            throw XCTSkip("Set TNT_DOMAIN_CACHE_BACKEND_BENCHMARK_OUTPUT to write domain cache backend micro-benchmark JSON.")
         }
 
         let outputURL: URL = URL(fileURLWithPath: outputPath)

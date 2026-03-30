@@ -12,7 +12,7 @@ import XCTest
 @testable import Domain
 
 final class UserRepositoryCacheTests: XCTestCase {
-    func test_c4_myPageProfileWarmFlow_recordsCacheEvidence() async throws {
+    func test_myPageProfileWarmFlow_recordsCacheEvidence() async throws {
         let cacheStore: FakeUserDomainCacheStore = FakeUserDomainCacheStore()
         let networkService: CacheFakeUserNetworkService = CacheFakeUserNetworkService()
         let metricsRecorder: RepositoryCacheMetricsRecorderSpy = RepositoryCacheMetricsRecorderSpy()
@@ -142,7 +142,7 @@ final class UserRepositoryCacheTests: XCTestCase {
         XCTAssertEqual(savedMyPageInfo?.name, "network")
     }
 
-    func test_c8_getMyPageInfo_refreshesNetworkWhenSnapshotIsPastFreshTTL() async throws {
+    func test_getMyPageInfo_refreshesNetworkWhenSnapshotIsPastFreshTTL() async throws {
         let cacheStore: FakeUserDomainCacheStore = FakeUserDomainCacheStore()
         await cacheStore.setMyPageInfo(makeMyPageEntity(name: "expired-fresh"), age: (60 * 5) + 1)
         let networkService: CacheFakeUserNetworkService = CacheFakeUserNetworkService(
@@ -180,7 +180,7 @@ final class UserRepositoryCacheTests: XCTestCase {
         XCTAssertEqual(myPageMaxAgeCalls, [60 * 5, 60 * 60 * 24])
     }
 
-    func test_c8_getMyPageInfo_keepsErrorPathWhenStaleFallbackWindowExpired() async throws {
+    func test_getMyPageInfo_keepsErrorPathWhenStaleFallbackWindowExpired() async throws {
         let cacheStore: FakeUserDomainCacheStore = FakeUserDomainCacheStore()
         await cacheStore.setMyPageInfo(makeMyPageEntity(name: "expired"), age: (60 * 60 * 24) + 1)
         let networkService: CacheFakeUserNetworkService = CacheFakeUserNetworkService(error: NetworkError.timeout)

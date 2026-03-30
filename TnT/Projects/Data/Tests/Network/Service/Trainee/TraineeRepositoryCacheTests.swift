@@ -12,7 +12,7 @@ import XCTest
 @testable import Domain
 
 final class TraineeRepositoryCacheTests: XCTestCase {
-    func test_c4_traineeDietWarmFlow_recordsCacheEvidence() async throws {
+    func test_traineeDietWarmFlow_recordsCacheEvidence() async throws {
         let networkService: FakeTraineeNetworkService = FakeTraineeNetworkService(
             activeDateListResultData: Data("""
             {

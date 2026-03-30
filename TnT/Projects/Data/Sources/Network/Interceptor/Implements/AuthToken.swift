@@ -21,7 +21,7 @@ struct AuthTokenInterceptor: Interceptor {
     func adapt(request: URLRequest) async throws -> URLRequest {
         var request: URLRequest = request
         let storedSessionId: String? = try sessionTokenClient.readSessionId()
-        guard let sessionId: String = C10MeasurementAuthPolicy.resolve(
+        guard let sessionId: String = PerformanceMeasurementAuthPolicy.resolve(
             storedSessionId: storedSessionId,
             environment: ProcessInfo.processInfo.environment
         ) else {
@@ -32,13 +32,13 @@ struct AuthTokenInterceptor: Interceptor {
     }
 }
 
-enum C10MeasurementAuthPolicy {
+enum PerformanceMeasurementAuthPolicy {
     static func resolve(
         storedSessionId: String?,
         environment: [String: String]
     ) -> String? {
         #if TNT_REAL_DEVICE_PERFORMANCE_MEASUREMENT
-        if C10NetworkMeasurementContext.resolve(environment: environment) != nil {
+        if PerformanceMeasurementContext.resolve(environment: environment) != nil {
             return nil
         }
         #endif

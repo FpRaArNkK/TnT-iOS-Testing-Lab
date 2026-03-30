@@ -25,14 +25,14 @@ public final class NetworkService {
     private let session: URLSession
     private let feedbackClient: NetworkFeedbackClient
     private let observabilityClient: NetworkObservabilityClient
-    private let measurementContext: C10NetworkMeasurementContext?
+    private let measurementContext: PerformanceMeasurementContext?
     
     /// 초기화 메서드 내부 제한
     init(
         session: URLSession = .shared,
         feedbackClient: NetworkFeedbackClient = .live,
         observabilityClient: NetworkObservabilityClient = .performanceIfEnabled,
-        measurementContext: C10NetworkMeasurementContext? = .current
+        measurementContext: PerformanceMeasurementContext? = .current
     ) {
         self.session = session
         self.feedbackClient = feedbackClient
@@ -121,8 +121,17 @@ private extension NetworkService {
             request.setValue(value, forHTTPHeaderField: key)
         }
         request = try target.task.configureURLRequest(request)
-        if let measurementContext: C10NetworkMeasurementContext {
-            request.setValue(measurementContext.runId, forHTTPHeaderField: "X-Performance-Run-Id")
+        if let measurementContext: PerformanceMeasurementContext,
+           let requestURL: URL = request.url,
+           var components: URLComponents = URLComponents(
+               url: requestURL,
+               resolvingAgainstBaseURL: false
+           ) {
+            var queryItems: [URLQueryItem] = components.queryItems ?? []
+            queryItems.removeAll { $0.name == "runId" }
+            queryItems.append(URLQueryItem(name: "runId", value: measurementContext.runId))
+            components.queryItems = queryItems
+            request.url = components.url
         }
         return request
     }

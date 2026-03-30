@@ -52,7 +52,7 @@ struct NetworkSuccessObservation {
     let response: HTTPURLResponse?
     let responseBytes: Int
     let attemptDurationMilliseconds: Int
-    let measurementContext: C10NetworkMeasurementContext?
+    let measurementContext: PerformanceMeasurementContext?
 }
 
 struct RepositoryCacheMetricEvent: Equatable, Sendable {
@@ -103,7 +103,7 @@ enum NetworkObservationEventFactory {
     static func start(
         target: TargetType,
         request: URLRequest,
-        measurementContext: C10NetworkMeasurementContext?
+        measurementContext: PerformanceMeasurementContext?
     ) -> NetworkObservationEvent {
         NetworkObservationEvent(
             name: "network.request.start",
@@ -143,7 +143,7 @@ enum NetworkObservationEventFactory {
     static func failure(
         target: TargetType,
         error: NetworkError,
-        measurementContext: C10NetworkMeasurementContext?
+        measurementContext: PerformanceMeasurementContext?
     ) -> NetworkObservationEvent {
         var attributes: [String: String] = requestAttributes(
             target: target,
@@ -165,7 +165,7 @@ enum NetworkObservationEventFactory {
     static func requestAttributes(
         target: TargetType,
         requestURL: URL?,
-        measurementContext: C10NetworkMeasurementContext?
+        measurementContext: PerformanceMeasurementContext?
     ) -> [String: String] {
         var attributes: [String: String] = [
             "http.method": target.method.rawValue,

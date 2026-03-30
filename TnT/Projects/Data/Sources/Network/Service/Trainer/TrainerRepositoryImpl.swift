@@ -352,14 +352,14 @@ private extension TrainerRepositoryImpl {
 
     var cacheNamespace: String? {
         let storedSessionId: String? = try? sessionTokenClient.readSessionId()
-        return C10TrainerCacheNamespacePolicy.resolve(
+        return MeasurementCacheNamespacePolicy.resolve(
             storedSessionId: storedSessionId,
             environment: ProcessInfo.processInfo.environment
         )
     }
 }
 
-enum C10TrainerCacheNamespacePolicy {
+enum MeasurementCacheNamespacePolicy {
     private static let namespaceKey: String = "TNT_PERFORMANCE_MEASUREMENT_CACHE_NAMESPACE"
 
     static func resolve(
@@ -367,7 +367,7 @@ enum C10TrainerCacheNamespacePolicy {
         environment: [String: String]
     ) -> String? {
         #if TNT_REAL_DEVICE_PERFORMANCE_MEASUREMENT
-        if C10NetworkMeasurementContext.resolve(environment: environment) != nil,
+        if PerformanceMeasurementContext.resolve(environment: environment) != nil,
            let measurementNamespace: String = normalized(environment[namespaceKey]) {
             return measurementNamespace
         }

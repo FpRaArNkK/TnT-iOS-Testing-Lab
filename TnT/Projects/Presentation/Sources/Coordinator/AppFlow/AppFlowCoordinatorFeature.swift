@@ -238,7 +238,7 @@ public struct AppFlowCoordinatorFeature {
             case .checkSessionInfo:
                 let environment: [String: String] = ProcessInfo.processInfo.environment
                 let session: String? = try? sessionStorageClient.readSessionId()
-                switch C10SessionBootstrapPolicy.plan(
+                switch MeasurementSessionBootstrapPolicy.plan(
                     hasStoredSession: session != nil,
                     environment: environment
                 ) {
@@ -434,7 +434,7 @@ enum SessionLifecycleLog {
     }
 }
 
-enum C10SessionBootstrapPolicy {
+enum MeasurementSessionBootstrapPolicy {
     private static let environmentKeys: [String] = [
         "TNT_PERFORMANCE_MEASUREMENT_REMOTE_BASE_URL",
         "TNT_PERFORMANCE_MEASUREMENT_RUN_ID",

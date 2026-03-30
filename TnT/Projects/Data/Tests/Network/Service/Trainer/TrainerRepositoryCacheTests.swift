@@ -12,7 +12,7 @@ import XCTest
 @testable import Domain
 
 final class TrainerRepositoryCacheTests: XCTestCase {
-    func test_c4_trainerHomeWarmFlow_recordsCacheEvidence() async throws {
+    func test_trainerHomeWarmFlow_recordsCacheEvidence() async throws {
         let cacheStore: FakeTrainerDomainCacheStore = FakeTrainerDomainCacheStore()
         let networkService: CacheFakeTrainerNetworkService = CacheFakeTrainerNetworkService()
         let metricsRecorder: RepositoryCacheMetricsRecorderSpy = RepositoryCacheMetricsRecorderSpy()
