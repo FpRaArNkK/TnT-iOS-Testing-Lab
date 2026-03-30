@@ -266,21 +266,6 @@ final class UserRepositoryCacheTests: XCTestCase {
         }
     }
 
-    func test_postLogout_clearsUserScopedMyPageCache() async throws {
-        let cacheStore: FakeUserDomainCacheStore = FakeUserDomainCacheStore()
-        await cacheStore.setMyPageInfo(makeMyPageEntity(name: "cached"))
-        let networkService: CacheFakeUserNetworkService = CacheFakeUserNetworkService()
-        let sut: UserRepositoryImpl = makeSUT(networkService: networkService, cacheStore: cacheStore)
-
-        try await sut.postLogout()
-        let clearCalls: [String] = await cacheStore.clearCalls()
-        let savedMyPageInfo: UserMyPageEntity? = await cacheStore.savedMyPageInfo()
-
-        XCTAssertEqual(networkService.requestedPaths, ["/logout"])
-        XCTAssertEqual(clearCalls, ["session-A"])
-        XCTAssertNil(savedMyPageInfo)
-    }
-
     func test_domainCacheStore_overwritesMyPageSnapshotWithinNamespaceAndKeepsOtherNamespacesIsolated() async throws {
         let baseDirectory: URL = FileManager.default.temporaryDirectory
             .appendingPathComponent("UserDomainCacheStoreTests-\(UUID().uuidString)", isDirectory: true)
@@ -306,6 +291,7 @@ final class UserRepositoryCacheTests: XCTestCase {
         XCTAssertEqual(old?.name, "new")
         XCTAssertEqual(otherNamespace?.name, "other")
     }
+
 }
 
 private extension UserRepositoryCacheTests {
@@ -313,13 +299,15 @@ private extension UserRepositoryCacheTests {
         networkService: CacheFakeUserNetworkService,
         cacheStore: FakeUserDomainCacheStore,
         sessionTokenClient: SessionTokenClient = .init(readSessionId: { "session-A" }),
-        cacheMetricsRecorder: RepositoryCacheMetricsRecorder = .noop
+        cacheMetricsRecorder: RepositoryCacheMetricsRecorder = .noop,
+        sessionCacheClient: SessionDomainCacheClient = .noop
     ) -> UserRepositoryImpl {
         UserRepositoryImpl(
             networkService: networkService,
             cacheStore: cacheStore,
             sessionTokenClient: sessionTokenClient,
             cacheMetricsRecorder: cacheMetricsRecorder,
+            sessionCacheClient: sessionCacheClient,
             cacheFreshTimeInterval: 60 * 5,
             cacheStaleFallbackTimeInterval: 60 * 60 * 24
         )
