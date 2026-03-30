@@ -164,6 +164,37 @@ final class UserRepositoryImplTests: XCTestCase {
         XCTAssertEqual(networkService.requestedPaths, ["/check-session"])
     }
 
+    func test_performSessionCacheMaintenance_attemptsEveryCacheAndReturnsFirstFailure() async {
+        let networkService: FakeNetworkService = FakeNetworkService()
+        let events: SessionMaintenanceEventRecorder = SessionMaintenanceEventRecorder()
+        let sessionCacheClient: SessionDomainCacheClient = .init(
+            clearUser: { _ in },
+            clearTrainer: { _ in },
+            clearTrainee: { _ in },
+            maintainUser: {
+                await events.record("user")
+                throw SessionMaintenanceTestError.cleanupFailed
+            },
+            maintainTrainer: { await events.record("trainer") },
+            maintainTrainee: { await events.record("trainee") }
+        )
+        let sut: UserRepositoryImpl = UserRepositoryImpl(
+            networkService: networkService,
+            sessionCacheClient: sessionCacheClient
+        )
+
+        do {
+            try await sut.performSessionCacheMaintenance()
+            XCTFail("Expected cache maintenance failure")
+        } catch {
+            XCTAssertTrue(error is SessionMaintenanceTestError)
+        }
+        let recordedEvents: [String] = await events.events()
+
+        XCTAssertEqual(recordedEvents, ["user", "trainer", "trainee"])
+        XCTAssertEqual(networkService.requestedPaths, [])
+    }
+
     func test_getMyPageInfo_returnsAggregateEntity() async throws {
         let networkService: FakeNetworkService = FakeNetworkService(
             myPageInfoResultData: Data("""
@@ -215,6 +246,22 @@ final class UserRepositoryImplTests: XCTestCase {
 
         XCTAssertEqual(networkService.requestedPaths, ["/members/withdraw"])
     }
+}
+
+private actor SessionMaintenanceEventRecorder {
+    private var recordedEvents: [String] = []
+
+    func record(_ event: String) {
+        recordedEvents.append(event)
+    }
+
+    func events() -> [String] {
+        recordedEvents
+    }
+}
+
+private enum SessionMaintenanceTestError: Error {
+    case cleanupFailed
 }
 
 private final class FakeNetworkService: NetworkServing {
