@@ -80,7 +80,9 @@ master.key
 GoogleService-Info.plist
 
 ### Measurement artifacts ###
-# Keep sealed JSON evidence tracked; keep raw logs and diagnostic exports local.
+# Commit the summarized JSON results; keep local archives, raw logs, and diagnostics out of Git.
+Artifacts/TrainerHomeCache-archive-*/
+Artifacts/TrainerHomeCache-rerun-*/
 Artifacts/**/*.raw/
 Artifacts/**/raw/
 Artifacts/**/*.log
