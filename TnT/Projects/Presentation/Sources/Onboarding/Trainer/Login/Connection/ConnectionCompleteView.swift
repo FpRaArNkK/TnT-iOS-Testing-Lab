@@ -96,7 +96,7 @@ private extension ConnectionCompleteView {
         var body: some View {
             VStack(spacing: 12) {
                 if let url = imageURL {
-                    AsyncImage(url: url) { phase in
+                    CachedRemoteImage(url: url) { phase in
                         switch phase {
                         case .empty:
                             ProgressView()

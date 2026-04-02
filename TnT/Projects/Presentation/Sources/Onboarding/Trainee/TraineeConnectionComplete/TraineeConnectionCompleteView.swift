@@ -104,7 +104,7 @@ private extension TraineeConnectionCompleteView {
         var body: some View {
             VStack(spacing: 12) {
                 if let urlString = imageURL, let url = URL(string: urlString) {
-                    AsyncImage(url: url) { phase in
+                    CachedRemoteImage(url: url) { phase in
                         switch phase {
                         case .empty:
                             ProgressView()
