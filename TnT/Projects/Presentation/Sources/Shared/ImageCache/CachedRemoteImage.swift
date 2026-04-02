@@ -72,12 +72,14 @@ private extension CachedRemoteImage {
 
         do {
             let uiImage: UIImage = try await RemoteImagePipeline.shared.image(for: url)
+            guard !Task.isCancelled else { return }
             withTransaction(transaction) {
                 phase = .success(Image(uiImage: uiImage))
             }
         } catch is CancellationError {
             return
         } catch {
+            guard !Task.isCancelled else { return }
             withTransaction(transaction) {
                 phase = .failure(error)
             }
