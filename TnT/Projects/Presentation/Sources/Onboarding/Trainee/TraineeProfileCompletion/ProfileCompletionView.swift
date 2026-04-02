@@ -70,7 +70,7 @@ public struct ProfileCompletionView: View {
     @ViewBuilder
     public func ImageSection() -> some View {
         if let urlString = store.profileImage, let url = URL(string: urlString) {
-            AsyncImage(url: url) { phase in
+            CachedRemoteImage(url: url) { phase in
                 switch phase {
                 case .empty:
                     ProgressView()

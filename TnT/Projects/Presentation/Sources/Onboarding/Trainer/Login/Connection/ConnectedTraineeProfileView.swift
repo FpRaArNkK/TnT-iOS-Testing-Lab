@@ -136,7 +136,7 @@ private extension ConnectedTraineeProfileView {
         var body: some View {
             Group {
                 if let urlString = imageURL, let url = URL(string: urlString) {
-                    AsyncImage(url: url) { phase in
+                    CachedRemoteImage(url: url) { phase in
                         switch phase {
                         case .empty:
                             ProgressView()
