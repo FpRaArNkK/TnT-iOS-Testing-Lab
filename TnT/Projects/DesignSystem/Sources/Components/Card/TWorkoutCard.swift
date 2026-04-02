@@ -9,21 +9,39 @@
 import SwiftUI
 
 /// 트레이니 - PT 운동 카드
-public struct TWorkoutCard: View {
+public struct TWorkoutCard<ImageSection: View>: View {
     private let chipUIInfo: TChip.UIInfo
     private let timeText: String
     private let title: String
     private let imgURL: URL?
     private let hasRecord: Bool
     private let footerTapAction: (() -> Void)?
+    private let imageSection: (URL) -> ImageSection
     
+    public init(
+        chipUIInfo: TChip.UIInfo,
+        timeText: String,
+        title: String,
+        hasRecord: Bool,
+        footerTapAction: (() -> Void)? = nil
+    ) where ImageSection == EmptyView {
+        self.chipUIInfo = chipUIInfo
+        self.timeText = timeText
+        self.title = title
+        self.imgURL = nil
+        self.hasRecord = hasRecord
+        self.footerTapAction = footerTapAction
+        self.imageSection = { _ in EmptyView() }
+    }
+
     public init(
         chipUIInfo: TChip.UIInfo,
         timeText: String,
         title: String,
         imgURL: URL?,
         hasRecord: Bool,
-        footerTapAction: (() -> Void)? = nil
+        footerTapAction: (() -> Void)? = nil,
+        @ViewBuilder imageSection: @escaping (URL) -> ImageSection
     ) {
         self.chipUIInfo = chipUIInfo
         self.timeText = timeText
@@ -31,6 +49,7 @@ public struct TWorkoutCard: View {
         self.imgURL = imgURL
         self.hasRecord = hasRecord
         self.footerTapAction = footerTapAction
+        self.imageSection = imageSection
     }
     
     public var body: some View {
@@ -63,13 +82,9 @@ public struct TWorkoutCard: View {
     public func MainBody() -> some View {
         HStack(spacing: 6) {
             if let imgURL {
-                TrainerImage(imgURL: imgURL)
+                imageSection(imgURL)
             } else {
-                Image(.imgDefaultTrainerImage)
-                    .resizable()
-                    .frame(width: 24, height: 24)
-                    .scaledToFill()
-                    .clipShape(Circle())
+                defaultTrainerImage()
             }
             
             Text(title)
@@ -99,43 +114,12 @@ public struct TWorkoutCard: View {
 }
 
 private extension TWorkoutCard {
-    struct TrainerImage: View {
-        let imgURL: URL
-        
-        init(imgURL: URL) {
-            self.imgURL = imgURL
-        }
-        
-        var body: some View {
-            AsyncImage(url: imgURL) { phase in
-                switch phase {
-                case .empty:
-                    ProgressView()
-                        .tint(.red500)
-                        .frame(width: 24, height: 24)
-                    
-                case .success(let image):
-                    image
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                        .frame(width: 24, height: 24)
-                        .clipShape(Circle())
-                    
-                case .failure(let error):
-                    Image(.imgDefaultTrainerImage)
-                        .resizable()
-                        .frame(width: 24, height: 24)
-                        .scaledToFill()
-                        .clipShape(Circle())
-                    
-                @unknown default:
-                    Image(.imgDefaultTrainerImage)
-                        .resizable()
-                        .frame(width: 24, height: 24)
-                        .scaledToFill()
-                        .clipShape(Circle())
-                }
-            }
-        }
+    @ViewBuilder
+    func defaultTrainerImage() -> some View {
+        Image(.imgDefaultTrainerImage)
+            .resizable()
+            .frame(width: 24, height: 24)
+            .scaledToFill()
+            .clipShape(Circle())
     }
 }

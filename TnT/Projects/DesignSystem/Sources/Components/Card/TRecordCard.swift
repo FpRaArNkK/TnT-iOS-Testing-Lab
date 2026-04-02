@@ -9,21 +9,39 @@
 import SwiftUI
 
 /// 트레이니 - 운동/식단 카드
-public struct TRecordCard: View {
+public struct TRecordCard<ImageSection: View>: View {
     private let chipUIInfo: TChip.UIInfo?
     private let timeText: String
     private let title: String
     private let imgURL: URL?
     private let hasFeedback: Bool
     private let footerTapAction: (() -> Void)?
+    private let imageSection: (URL) -> ImageSection
     
+    public init(
+        chipUIInfo: TChip.UIInfo?,
+        timeText: String,
+        title: String,
+        hasFeedback: Bool,
+        footerTapAction: (() -> Void)?
+    ) where ImageSection == EmptyView {
+        self.chipUIInfo = chipUIInfo
+        self.timeText = timeText
+        self.title = title
+        self.imgURL = nil
+        self.hasFeedback = hasFeedback
+        self.footerTapAction = footerTapAction
+        self.imageSection = { _ in EmptyView() }
+    }
+
     public init(
         chipUIInfo: TChip.UIInfo?,
         timeText: String,
         title: String,
         imgURL: URL?,
         hasFeedback: Bool,
-        footerTapAction: (() -> Void)?
+        footerTapAction: (() -> Void)?,
+        @ViewBuilder imageSection: @escaping (URL) -> ImageSection
     ) {
         self.chipUIInfo = chipUIInfo
         self.timeText = timeText
@@ -31,13 +49,14 @@ public struct TRecordCard: View {
         self.imgURL = imgURL
         self.hasFeedback = hasFeedback
         self.footerTapAction = footerTapAction
+        self.imageSection = imageSection
     }
     
     public var body: some View {
         VStack(spacing: 0) {
             HStack(alignment: .top, spacing: 0) {
                 if let imgURL {
-                    ImageSection(imgURL: imgURL)
+                    imageSection(imgURL)
                 }
                 
                 VStack(alignment: .leading, spacing: 12) {
@@ -62,35 +81,6 @@ public struct TRecordCard: View {
     }
     
     // MARK: Section
-    @ViewBuilder
-    public func ImageSection(imgURL: URL) -> some View {
-        AsyncImage(url: imgURL) { phase in
-            switch phase {
-            case .empty:
-                ProgressView()
-                    .tint(.red500)
-                    .frame(width: 140, height: 140)
-                    .padding(.leading, 12)
-                    .padding(.vertical, 12)
-                
-            case .success(let image):
-                image
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
-                    .frame(width: 140, height: 140)
-                    .clipShape(.rect(cornerRadius: 16))
-                    .padding(.leading, 12)
-                    .padding(.vertical, 12)
-                
-            case .failure(let error):
-                EmptyView()
-                
-            @unknown default:
-                EmptyView()
-            }
-        }
-    }
-    
     @ViewBuilder
     public func Header() -> some View {
         HStack {
