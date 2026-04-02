@@ -22,4 +22,8 @@ final class ScreenPerformanceMetricsRecorderTests: XCTestCase {
 
         sut.mark(screen: "trainer-home", marker: "appeared")
     }
+
+    func test_traineeRecordImageLoadingPolicy_defaultsToCachedRemoteImage() {
+        XCTAssertEqual(TraineeRecordImageLoadingPolicy.current, .cachedRemoteImage)
+    }
 }

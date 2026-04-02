@@ -12,6 +12,14 @@ import ComposableArchitecture
 import Domain
 import DesignSystem
 
+enum TraineeRecordImageLoadingPolicy: Equatable {
+    case cachedRemoteImage
+
+    static var current: Self {
+        .cachedRemoteImage
+    }
+}
+
 /// 트레이니의 메인 홈 뷰입니다
 @ViewAction(for: TraineeHomeFeature.self)
 public struct TraineeHomeView: View {
@@ -112,6 +120,9 @@ public struct TraineeHomeView: View {
                         hasRecord: sessionInfo.hasRecord,
                         footerTapAction: {
                             send(.tapShowSessionRecordButton(id: sessionInfo.id))
+                        },
+                        imageSection: { url in
+                            WorkoutTrainerImage(url: url)
                         }
                     )
                     .padding(.horizontal, 20)
@@ -141,19 +152,7 @@ public struct TraineeHomeView: View {
             VStack(spacing: 12) {
                 if !store.records.isEmpty {
                     ForEach(store.records, id: \.id) { item in
-                        TRecordCard(
-                            chipUIInfo: item.type?.chipInfo,
-                            timeText: item.date?.toString(format: .a_HHmm) ?? "",
-                            title: item.title,
-                            imgURL: URL(string: item.imageUrl ?? ""),
-                            hasFeedback: item.hasFeedBack,
-                            footerTapAction: {
-                                send(.tapShowRecordFeedbackButton(id: item.id))
-                            }
-                        )
-                        .onTapGesture {
-                            send(.tapRecordItem(type: item.type, id: item.id))
-                        }
+                        recordCard(item: item)
                     }
                 } else {
                     RecordEmptyView()
@@ -164,6 +163,105 @@ public struct TraineeHomeView: View {
             .padding(.horizontal, 16)
             
             Spacer()
+        }
+    }
+
+    @ViewBuilder
+    private func recordCard(item: RecordListItemEntity) -> some View {
+        switch TraineeRecordImageLoadingPolicy.current {
+        case .cachedRemoteImage:
+            cachedRecordCard(item: item)
+        }
+    }
+
+    private func cachedRecordCard(item: RecordListItemEntity) -> some View {
+        TRecordCard(
+            chipUIInfo: item.type?.chipInfo,
+            timeText: item.date?.toString(format: .a_HHmm) ?? "",
+            title: item.title,
+            imgURL: URL(string: item.imageUrl ?? ""),
+            hasFeedback: item.hasFeedBack,
+            footerTapAction: {
+                send(.tapShowRecordFeedbackButton(id: item.id))
+            },
+            imageSection: { url in
+                RecordImage(
+                    url: url,
+                    resourceID: String(describing: item.id)
+                )
+            }
+        )
+        .onTapGesture {
+            send(.tapRecordItem(type: item.type, id: item.id))
+        }
+    }
+
+    private struct WorkoutTrainerImage: View {
+        let url: URL
+
+        var body: some View {
+            CachedRemoteImage(url: url) { phase in
+                switch phase {
+                case .empty:
+                    ProgressView()
+                        .tint(.red500)
+                        .frame(width: 24, height: 24)
+
+                case .success(let image):
+                    image
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                        .frame(width: 24, height: 24)
+                        .clipShape(Circle())
+
+                case .failure:
+                    defaultImage
+
+                @unknown default:
+                    defaultImage
+                }
+            }
+        }
+
+        private var defaultImage: some View {
+            Image(.imgDefaultTrainerImage)
+                .resizable()
+                .frame(width: 24, height: 24)
+                .scaledToFill()
+                .clipShape(Circle())
+        }
+    }
+
+    private struct RecordImage: View {
+        let url: URL
+        let resourceID: String
+
+        var body: some View {
+            CachedRemoteImage(url: url) { phase in
+                switch phase {
+                case .empty:
+                    ProgressView()
+                        .tint(.red500)
+                        .frame(width: 140, height: 140)
+                        .padding(.leading, 12)
+                        .padding(.vertical, 12)
+
+                case .success(let image):
+                    image
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                        .frame(width: 140, height: 140)
+                        .clipShape(.rect(cornerRadius: 16))
+                        .padding(.leading, 12)
+                        .padding(.vertical, 12)
+
+                case .failure:
+                    EmptyView()
+
+                @unknown default:
+                    EmptyView()
+                }
+            }
         }
     }
     
