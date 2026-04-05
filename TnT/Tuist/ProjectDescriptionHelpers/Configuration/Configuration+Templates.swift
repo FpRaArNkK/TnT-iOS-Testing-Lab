@@ -7,6 +7,10 @@
 
 @preconcurrency import ProjectDescription
 
+public extension ConfigurationName {
+    static let profile: ConfigurationName = .configuration("Profile")
+}
+
 public extension Configuration {
     static func defaultSettings() -> Settings {
         return Settings.settings(
@@ -18,6 +22,15 @@ public extension Configuration {
             configurations: [
                 .debug(name: .debug, xcconfig: .relativeToRoot("Tuist/Config/Secrets.xcconfig")),
                 .release(name: .release, xcconfig: .relativeToRoot("Tuist/Config/Secrets.xcconfig")),
+                // Release 최적화에 성능 측정용 컴파일 조건만 추가합니다.
+                .release(
+                    name: .profile,
+                    settings: [
+                        "ENABLE_TESTABILITY": "YES",
+                        "SWIFT_ACTIVE_COMPILATION_CONDITIONS": "$(inherited) TNT_REAL_DEVICE_PERFORMANCE_MEASUREMENT TNT_PERFORMANCE_VARIANTS"
+                    ],
+                    xcconfig: .relativeToRoot("Tuist/Config/Secrets.xcconfig")
+                ),
             ],
             defaultSettings: DefaultSettings.recommended
         )
@@ -27,4 +40,3 @@ public extension Configuration {
 //        return Settings.settings()
 //    }
 }
-

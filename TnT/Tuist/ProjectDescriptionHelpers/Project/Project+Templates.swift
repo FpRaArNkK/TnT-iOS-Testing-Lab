@@ -50,6 +50,12 @@ public extension Project {
             targetName: name,
             configurationName: .release
         )
+
+        let profileScheme = Scheme.scheme(
+            schemeName: "\(name)Profile",
+            targetName: name,
+            configurationName: .profile
+        )
         
         return Project(
             name: name,
@@ -62,7 +68,7 @@ public extension Project {
                     dependencies: DependencyInformation.dependencies(of: name)
                 )
             ],
-            schemes: [debugScheme, releaseScheme]
+            schemes: [debugScheme, releaseScheme, profileScheme]
         )
     }
     
@@ -91,6 +97,12 @@ public extension Project {
             configurationName: .release
         )
 
+        let profileScheme = Scheme.scheme(
+            schemeName: "\(name)Profile",
+            targetName: name,
+            configurationName: .profile
+        )
+
         var targets: [Target] = [
             Target.staticLibraryTarget(
                 name: name,
@@ -115,7 +127,7 @@ public extension Project {
             options: customOption,
             settings: Configuration.defaultSettings(),
             targets: targets,
-            schemes: [defaultScheme, debugScheme, releaseScheme]
+            schemes: [defaultScheme, debugScheme, releaseScheme, profileScheme]
         )
     }
 }

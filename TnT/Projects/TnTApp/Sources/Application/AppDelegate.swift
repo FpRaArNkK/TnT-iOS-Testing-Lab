@@ -23,7 +23,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         /// FCM 메시징 델리게이트 설정
         Messaging.messaging().delegate = self
         
-        // 실기기 성능 측정에서는 권한 prompt와 APNs 등록이 trace에 섞이지 않게 앱 시작 경로에서 제외합니다.
+        // 성능 측정 중에는 알림 권한 요청과 원격 알림 등록을 생략합니다.
         if !NotificationManager.shouldSkipRegistrationForPerformanceMeasurement {
             NotificationManager.shared.checkNotificationPermission()
             UIApplication.shared.registerForRemoteNotifications()

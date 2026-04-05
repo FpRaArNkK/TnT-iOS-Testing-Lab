@@ -91,7 +91,18 @@ public extension Target {
             resources: ["Resources/**"],
             entitlements: "\(appName).entitlements",
             scripts: [.swiftLint],
-            dependencies: dependencies
+            dependencies: dependencies,
+            settings: .settings(
+                configurations: [
+                    // Profile 앱에 측정 출처를 기록하는 plist를 사용합니다.
+                    .release(
+                        name: .profile,
+                        settings: [
+                            "INFOPLIST_FILE": "../../Tuist/Config/Info-Profile.plist"
+                        ]
+                    )
+                ]
+            )
         )
     }
 }
