@@ -21,7 +21,7 @@ struct AuthTokenInterceptor: Interceptor {
     func adapt(request: URLRequest) async throws -> URLRequest {
         var request: URLRequest = request
         #if TNT_REAL_DEVICE_PERFORMANCE_MEASUREMENT
-        // 성능 측정 run은 fixture server만 호출하므로 실제 세션 저장소와 Authorization header를 건드리지 않습니다.
+        // 측정 서버 요청에는 사용자 인증 정보를 포함하지 않습니다.
         if PerformanceMeasurementContext.resolve(environment: ProcessInfo.processInfo.environment) != nil {
             return request
         }

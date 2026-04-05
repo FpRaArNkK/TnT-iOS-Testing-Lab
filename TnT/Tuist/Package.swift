@@ -5,9 +5,13 @@
 @preconcurrency import ProjectDescription
 
     let packageSettings = PackageSettings(
-        // Customize the product types for specific package product
-        // Default is .staticFramework 
-        productTypes: [:]
+        // 패키지 그래프에서도 앱과 같은 Profile 구성을 사용합니다.
+        productTypes: [:],
+        baseSettings: .settings(configurations: [
+            .debug(name: "Debug"),
+            .release(name: "Release"),
+            .release(name: "Profile")
+        ])
     )
 #endif
 

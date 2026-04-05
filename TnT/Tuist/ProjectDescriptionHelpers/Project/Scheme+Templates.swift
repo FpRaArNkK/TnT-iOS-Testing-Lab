@@ -10,7 +10,7 @@
 extension Array where Element == Scheme {
     static var app: [Scheme] {
         let name = Environment.appName
-        let deployTargets: [ConfigurationName] = [.debug, .release]
+        let deployTargets: [ConfigurationName] = [.debug, .release, .profile]
         
         return deployTargets.map {
             return .scheme(
@@ -48,14 +48,13 @@ extension Scheme {
             )
         }
         
-        let isRelease = configurationName == .release
         return Scheme.scheme(
             name: schemeName,
             buildAction: .buildAction(targets: ["\(targetName)"]),
             testAction: testAction,
             runAction: .runAction(configuration: configurationName),
-            archiveAction: .archiveAction(configuration: isRelease ? .release : configurationName),
-            profileAction: .profileAction(configuration: isRelease ? .release : configurationName),
+            archiveAction: .archiveAction(configuration: configurationName),
+            profileAction: .profileAction(configuration: configurationName),
             analyzeAction: .analyzeAction(configuration: configurationName)
         )
     }
