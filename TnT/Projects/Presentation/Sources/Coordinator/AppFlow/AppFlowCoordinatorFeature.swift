@@ -231,6 +231,18 @@ public struct AppFlowCoordinatorFeature {
 
             case .bootstrapSession:
                 return .run { send in
+                    #if TNT_PERFORMANCE_VARIANTS
+                    do {
+                        try await ImagePerformanceMeasurementRuntime.resetCachesIfRequested()
+                    } catch {
+                        PerformanceMetricLog.emit(
+                            kind: "image",
+                            name: "ImageCacheResetFailed",
+                            attributes: ["error.type": String(reflecting: type(of: error))]
+                        )
+                        return
+                    }
+                    #endif
                     try? await userUseCase.performSessionCacheMaintenance()
                     await send(.checkSessionInfo)
                 }
@@ -238,10 +250,11 @@ public struct AppFlowCoordinatorFeature {
             case .checkSessionInfo:
                 let environment: [String: String] = ProcessInfo.processInfo.environment
                 let session: String? = try? sessionStorageClient.readSessionId()
-                switch MeasurementSessionBootstrapPolicy.plan(
+                let bootstrapPlan: SessionBootstrapPlan = MeasurementSessionBootstrapPolicy.plan(
                     hasStoredSession: session != nil,
                     environment: environment
-                ) {
+                )
+                switch bootstrapPlan {
                 case .requiresSessionCheck:
                     return .send(.api(.checkSession))
                 case .complete(let decision):

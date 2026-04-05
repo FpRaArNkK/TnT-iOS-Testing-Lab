@@ -12,6 +12,25 @@ import UserNotifications
 final class NotificationManager {
     static let shared: NotificationManager = NotificationManager()
 
+    static var shouldSkipRegistrationForPerformanceMeasurement: Bool {
+        #if TNT_REAL_DEVICE_PERFORMANCE_MEASUREMENT
+        let environment: [String: String] = ProcessInfo.processInfo.environment
+        let requiredKeys: [String] = [
+            "TNT_PERFORMANCE_MEASUREMENT_REMOTE_BASE_URL",
+            "TNT_PERFORMANCE_MEASUREMENT_RUN_ID",
+            "TNT_PERFORMANCE_MEASUREMENT_COHORT_ID",
+            "TNT_PERFORMANCE_MEASUREMENT_FLOW_ID",
+            "TNT_PERFORMANCE_MEASUREMENT_ITERATION_ID"
+        ]
+        return requiredKeys.allSatisfy { key in
+            guard let value: String = environment[key] else { return false }
+            return value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+        }
+        #else
+        return false
+        #endif
+    }
+
     func checkNotificationPermission() {
         let center: UNUserNotificationCenter = UNUserNotificationCenter.current()
         center.getNotificationSettings { settings in
