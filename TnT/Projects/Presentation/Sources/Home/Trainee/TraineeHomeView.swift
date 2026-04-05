@@ -14,9 +14,18 @@ import DesignSystem
 
 enum TraineeRecordImageLoadingPolicy: Equatable {
     case cachedRemoteImage
+    #if TNT_PERFORMANCE_VARIANTS
+    case systemAsyncImage
+    #endif
 
     static var current: Self {
+        #if TNT_PERFORMANCE_VARIANTS
+        ImagePerformanceMeasurementRuntime.configuration.usesTraineeCurrentBaseline
+            ? .systemAsyncImage
+            : .cachedRemoteImage
+        #else
         .cachedRemoteImage
+        #endif
     }
 }
 
@@ -25,6 +34,9 @@ enum TraineeRecordImageLoadingPolicy: Equatable {
 public struct TraineeHomeView: View {
     
     @Bindable public var store: StoreOf<TraineeHomeFeature>
+    #if TNT_PERFORMANCE_VARIANTS
+    @State private var imagePerformanceScrollTarget: String?
+    #endif
     
     public init(store: StoreOf<TraineeHomeFeature>) {
         self.store = store
@@ -33,6 +45,11 @@ public struct TraineeHomeView: View {
     public var body: some View {
         ScrollView {
             VStack(spacing: 0) {
+                #if TNT_PERFORMANCE_VARIANTS
+                Color.clear
+                    .frame(height: 0)
+                    .id("trainee-image-performance-top")
+                #endif
                 CalendarSection()
                     .background(Color.common0)
                 
@@ -41,7 +58,15 @@ public struct TraineeHomeView: View {
                     .background(Color.neutral100)
                     
                 Spacer()
+                #if TNT_PERFORMANCE_VARIANTS
+                Color.clear
+                    .frame(height: 0)
+                    .id("trainee-image-performance-bottom")
+                #endif
             }
+            #if TNT_PERFORMANCE_VARIANTS
+            .scrollTargetLayout()
+            #endif
         }
         .background(
             VStack {
@@ -80,6 +105,31 @@ public struct TraineeHomeView: View {
         .onAppear {
             send(.onAppear)
         }
+        #if TNT_PERFORMANCE_VARIANTS
+        .scrollPosition(id: $imagePerformanceScrollTarget)
+        .onReceive(NotificationCenter.default.publisher(for: .imagePerformanceScrollToBottom)) { _ in
+            withAnimation(.linear(duration: 0.5)) {
+                imagePerformanceScrollTarget = "trainee-image-performance-bottom"
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .imagePerformanceScrollToTop)) { _ in
+            withAnimation(.linear(duration: 0.5)) {
+                imagePerformanceScrollTarget = "trainee-image-performance-top"
+            }
+        }
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 10)
+                .onChanged { _ in
+                    ImagePerformanceScenarioRecorder.shared.scrollChanged(screen: .traineeHome)
+                }
+                .onEnded { _ in
+                    ImagePerformanceScenarioRecorder.shared.scrollEnded(screen: .traineeHome)
+                }
+        )
+        .onDisappear {
+            ImagePerformanceScenarioRecorder.shared.endScenario(screen: .traineeHome)
+        }
+        #endif
     }
     
     // MARK: - Sections
@@ -161,6 +211,14 @@ public struct TraineeHomeView: View {
                 }
             }
             .padding(.horizontal, 16)
+            #if TNT_PERFORMANCE_VARIANTS
+            .onAppear {
+                beginImageScenarioIfReady()
+            }
+            .onChange(of: traineeImageResourceIDs) { _, _ in
+                beginImageScenarioIfReady()
+            }
+            #endif
             
             Spacer()
         }
@@ -171,6 +229,10 @@ public struct TraineeHomeView: View {
         switch TraineeRecordImageLoadingPolicy.current {
         case .cachedRemoteImage:
             cachedRecordCard(item: item)
+        #if TNT_PERFORMANCE_VARIANTS
+        case .systemAsyncImage:
+            baselineRecordCard(item: item)
+        #endif
         }
     }
 
@@ -195,6 +257,96 @@ public struct TraineeHomeView: View {
             send(.tapRecordItem(type: item.type, id: item.id))
         }
     }
+
+    #if TNT_PERFORMANCE_VARIANTS
+    private func baselineRecordCard(item: RecordListItemEntity) -> some View {
+        TRecordCard(
+            chipUIInfo: item.type?.chipInfo,
+            timeText: item.date?.toString(format: .a_HHmm) ?? "",
+            title: item.title,
+            imgURL: URL(string: item.imageUrl ?? ""),
+            hasFeedback: item.hasFeedBack,
+            footerTapAction: {
+                send(.tapShowRecordFeedbackButton(id: item.id))
+            },
+            imageSection: { url in
+                BaselineRecordImage(
+                    url: url,
+                    resourceID: String(describing: item.id)
+                )
+            }
+        )
+        .onTapGesture {
+            send(.tapRecordItem(type: item.type, id: item.id))
+        }
+    }
+
+    private var traineeImageResourceIDs: [String] {
+        store.records.compactMap { item in
+            guard let imageURL: String = item.imageUrl,
+                  URL(string: imageURL) != nil else {
+                return nil
+            }
+            return String(describing: item.id)
+        }
+    }
+
+    private func beginImageScenarioIfReady() {
+        ImagePerformanceScenarioRecorder.shared.beginScenario(
+            screen: .traineeHome,
+            resourceIDs: traineeImageResourceIDs
+        )
+    }
+    #endif
+
+    #if TNT_PERFORMANCE_VARIANTS
+    private struct BaselineRecordImage: View {
+        let url: URL
+        let resourceID: String
+
+        var body: some View {
+            AsyncImage(url: url) { phase in
+                switch phase {
+                case .empty:
+                    ProgressView()
+                        .tint(.red500)
+                        .frame(width: 140, height: 140)
+                        .padding(.leading, 12)
+                        .padding(.vertical, 12)
+
+                case .success(let image):
+                    image
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                        .frame(width: 140, height: 140)
+                        .clipShape(.rect(cornerRadius: 16))
+                        .padding(.leading, 12)
+                        .padding(.vertical, 12)
+                        .onAppear {
+                            recordTerminal(succeeded: true)
+                        }
+
+                case .failure:
+                    EmptyView()
+                        .onAppear {
+                            recordTerminal(succeeded: false)
+                        }
+
+                @unknown default:
+                    EmptyView()
+                }
+            }
+        }
+
+        private func recordTerminal(succeeded: Bool) {
+            ImagePerformanceScenarioRecorder.shared.recordTerminal(
+                screen: .traineeHome,
+                resourceID: resourceID,
+                succeeded: succeeded
+            )
+        }
+    }
+    #endif
 
     private struct WorkoutTrainerImage: View {
         let url: URL
@@ -254,15 +406,35 @@ public struct TraineeHomeView: View {
                         .clipShape(.rect(cornerRadius: 16))
                         .padding(.leading, 12)
                         .padding(.vertical, 12)
+                        #if TNT_PERFORMANCE_VARIANTS
+                        .onAppear {
+                            recordTerminal(succeeded: true)
+                        }
+                        #endif
 
                 case .failure:
                     EmptyView()
+                        #if TNT_PERFORMANCE_VARIANTS
+                        .onAppear {
+                            recordTerminal(succeeded: false)
+                        }
+                        #endif
 
                 @unknown default:
                     EmptyView()
                 }
             }
         }
+
+        #if TNT_PERFORMANCE_VARIANTS
+        private func recordTerminal(succeeded: Bool) {
+            ImagePerformanceScenarioRecorder.shared.recordTerminal(
+                screen: .traineeHome,
+                resourceID: resourceID,
+                succeeded: succeeded
+            )
+        }
+        #endif
     }
     
     @ViewBuilder
