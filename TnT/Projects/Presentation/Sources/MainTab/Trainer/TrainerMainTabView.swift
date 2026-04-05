@@ -44,6 +44,14 @@ public struct TrainerMainTabView: View {
         }
         .navigationPopGestureDisabled()
         .ignoresSafeArea(.all, edges: .bottom)
+        #if TNT_PERFORMANCE_VARIANTS
+        .onReceive(NotificationCenter.default.publisher(for: .imagePerformanceSelectTrainerFeedback)) { _ in
+            send(.selectTab(.feedback))
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .imagePerformanceSelectTrainerHome)) { _ in
+            send(.selectTab(.home))
+        }
+        #endif
     }
     
     // MARK: Section

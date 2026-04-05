@@ -23,11 +23,11 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         /// FCM 메시징 델리게이트 설정
         Messaging.messaging().delegate = self
         
-        /// 알림 권한 요청
-        NotificationManager.shared.checkNotificationPermission()
-        
-        /// APNs 등록 요청
-        UIApplication.shared.registerForRemoteNotifications()
+        // 실기기 성능 측정에서는 권한 prompt와 APNs 등록이 trace에 섞이지 않게 앱 시작 경로에서 제외합니다.
+        if !NotificationManager.shouldSkipRegistrationForPerformanceMeasurement {
+            NotificationManager.shared.checkNotificationPermission()
+            UIApplication.shared.registerForRemoteNotifications()
+        }
 
         return true
     }

@@ -36,6 +36,14 @@ public struct TraineeMainTabView: View {
         }
         .navigationPopGestureDisabled()
         .ignoresSafeArea(.all, edges: .bottom)
+        #if TNT_PERFORMANCE_VARIANTS
+        .onReceive(NotificationCenter.default.publisher(for: .imagePerformanceSelectTraineeMyPage)) { _ in
+            send(.selectTab(.mypage))
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .imagePerformanceSelectTraineeHome)) { _ in
+            send(.selectTab(.home))
+        }
+        #endif
     }
     
     // MARK: Section
