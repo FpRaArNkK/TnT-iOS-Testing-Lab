@@ -65,12 +65,18 @@ public struct TraineeHomeFeature {
             view_isBottomSheetPresented: Bool = false,
             view_isPopUpPresented: Bool = false
         ) {
+            #if TNT_PERFORMANCE_VARIANTS
+            let measurementDate: Date? = ImagePerformanceMeasurementRuntime.configuration.measurementDate
+            self.selectedDate = measurementDate ?? selectedDate
+            self.view_currentPage = measurementDate ?? view_currentPage
+            #else
             self.selectedDate = selectedDate
+            self.view_currentPage = view_currentPage
+            #endif
             self.events = events
             self.sessionInfo = sessionInfo
             self.records = records
             self.isHideUntilSelected = isHideUntilSelected
-            self.view_currentPage = view_currentPage
             self.view_isBottomSheetPresented = view_isBottomSheetPresented
             self.view_isPopUpPresented = view_isPopUpPresented
         }
