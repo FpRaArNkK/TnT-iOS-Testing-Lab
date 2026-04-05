@@ -16,6 +16,9 @@ import DesignSystem
 public struct TrainerHomeView: View {
     
     @Bindable public var store: StoreOf<TrainerHomeFeature>
+    #if TNT_PERFORMANCE_VARIANTS
+    @State private var imagePerformanceScrollTarget: String?
+    #endif
     
     public init(store: StoreOf<TrainerHomeFeature>) {
         self.store = store
@@ -24,11 +27,24 @@ public struct TrainerHomeView: View {
     public var body: some View {
         ScrollView {
             VStack(spacing: 0) {
+                #if TNT_PERFORMANCE_VARIANTS
+                Color.clear
+                    .frame(height: 0)
+                    .id("trainer-image-performance-top")
+                #endif
                 CalendarSection()
                     .background(Color.common0)
                 RecordTitle()
                 RecordList()
+                #if TNT_PERFORMANCE_VARIANTS
+                Color.clear
+                    .frame(height: 0)
+                    .id("trainer-image-performance-bottom")
+                #endif
             }
+            #if TNT_PERFORMANCE_VARIANTS
+            .scrollTargetLayout()
+            #endif
             .background(Color.neutral100)
         }
         .background(
@@ -47,6 +63,31 @@ public struct TrainerHomeView: View {
         .onAppear {
             send(.onAppear)
         }
+        #if TNT_PERFORMANCE_VARIANTS
+        .scrollPosition(id: $imagePerformanceScrollTarget)
+        .onReceive(NotificationCenter.default.publisher(for: .imagePerformanceScrollToBottom)) { _ in
+            withAnimation(.linear(duration: 0.5)) {
+                imagePerformanceScrollTarget = "trainer-image-performance-bottom"
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .imagePerformanceScrollToTop)) { _ in
+            withAnimation(.linear(duration: 0.5)) {
+                imagePerformanceScrollTarget = "trainer-image-performance-top"
+            }
+        }
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 10)
+                .onChanged { _ in
+                    ImagePerformanceScenarioRecorder.shared.scrollChanged(screen: .trainerHome)
+                }
+                .onEnded { _ in
+                    ImagePerformanceScenarioRecorder.shared.scrollEnded(screen: .trainerHome)
+                }
+        )
+        .onDisappear {
+            ImagePerformanceScenarioRecorder.shared.endScenario(screen: .trainerHome)
+        }
+        #endif
     }
     
     // MARK: - Sections
@@ -127,7 +168,28 @@ public struct TrainerHomeView: View {
             }
         }
         .padding(.horizontal, 20)
+        #if TNT_PERFORMANCE_VARIANTS
+        .onAppear {
+            beginImageScenarioIfReady()
+        }
+        .onChange(of: trainerImageResourceIDs) { _, _ in
+            beginImageScenarioIfReady()
+        }
+        #endif
     }
+
+    #if TNT_PERFORMANCE_VARIANTS
+    private var trainerImageResourceIDs: [String] {
+        store.tappedsessionInfo?.lessons.map { String(describing: $0.id) } ?? []
+    }
+
+    private func beginImageScenarioIfReady() {
+        ImagePerformanceScenarioRecorder.shared.beginScenario(
+            screen: .trainerHome,
+            resourceIDs: trainerImageResourceIDs
+        )
+    }
+    #endif
     
     /// 수업 추가 버튼
     @ViewBuilder
@@ -248,14 +310,21 @@ extension TrainerHomeView {
                         Text("\(session.startTime) ~ \(session.endTime)")
                             .typographyStyle(.label2Medium, with: .neutral500)
                     }
-                    
+
                     HStack(spacing: 6) {
+                        #if TNT_PERFORMANCE_VARIANTS
+                        ProfileImageView(
+                            imageURL: session.traineeProfileImageUrl,
+                            resourceID: String(describing: session.id)
+                        )
+                        #else
                         ProfileImageView(imageURL: session.traineeProfileImageUrl)
+                        #endif
                         Text(session.traineeName)
                             .typographyStyle(.body1Bold, with: .neutral800)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    
+
                     if false {
 //                    if session.isCompleted {
                         Button {
@@ -284,34 +353,21 @@ extension TrainerHomeView {
     
     struct ProfileImageView: View {
         let imageURL: String?
+        #if TNT_PERFORMANCE_VARIANTS
+        let resourceID: String
+        #endif
         
         var body: some View {
             if let urlString = imageURL, let url = URL(string: urlString) {
-                CachedRemoteImage(url: url) { phase in
-                    switch phase {
-                    case .empty:
-                        ProgressView()
-                            .tint(.red500)
-                            .frame(width: 24, height: 24)
-                        
-                    case .success(let image):
-                        image
-                            .resizable()
-                            .aspectRatio(contentMode: .fill)
-                            .frame(width: 24, height: 24)
-                            .clipShape(Circle())
-                        
-                    case .failure:
-                        Image(.imgDefaultTrainerImage)
-                            .resizable()
-                            .aspectRatio(contentMode: .fill)
-                            .frame(width: 24, height: 24)
-                            .clipShape(Circle())
-                        
-                    @unknown default:
-                        EmptyView()
-                    }
+                #if TNT_PERFORMANCE_VARIANTS
+                if ImagePerformanceMeasurementRuntime.configuration.usesTrainerHistoricalBaseline {
+                    historicalImage(url: url)
+                } else {
+                    cachedImage(url: url)
                 }
+                #else
+                cachedImage(url: url)
+                #endif
             } else {
                 Image(.imgDefaultTrainerImage)
                     .resizable()
@@ -320,5 +376,89 @@ extension TrainerHomeView {
                     .clipShape(Circle())
             }
         }
+
+        @ViewBuilder
+        private func cachedImage(url: URL) -> some View {
+            CachedRemoteImage(url: url) { phase in
+                switch phase {
+                case .empty:
+                    ProgressView()
+                        .tint(.red500)
+                        .frame(width: 24, height: 24)
+
+                case .success(let image):
+                    image
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                        .frame(width: 24, height: 24)
+                        .clipShape(Circle())
+                        #if TNT_PERFORMANCE_VARIANTS
+                        .onAppear {
+                            recordTerminal(succeeded: true)
+                        }
+                        #endif
+
+                case .failure:
+                    Image(.imgDefaultTrainerImage)
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                        .frame(width: 24, height: 24)
+                        .clipShape(Circle())
+                        #if TNT_PERFORMANCE_VARIANTS
+                        .onAppear {
+                            recordTerminal(succeeded: false)
+                        }
+                        #endif
+
+                @unknown default:
+                    EmptyView()
+                }
+            }
+        }
+
+        #if TNT_PERFORMANCE_VARIANTS
+        @ViewBuilder
+        private func historicalImage(url: URL) -> some View {
+            AsyncImage(url: url) { phase in
+                switch phase {
+                case .empty:
+                    ProgressView()
+                        .tint(.red500)
+                        .frame(width: 24, height: 24)
+
+                case .success(let image):
+                    image
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                        .frame(width: 24, height: 24)
+                        .clipShape(Circle())
+                        .onAppear {
+                            recordTerminal(succeeded: true)
+                        }
+
+                case .failure:
+                    Image(.imgDefaultTrainerImage)
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                        .frame(width: 24, height: 24)
+                        .clipShape(Circle())
+                        .onAppear {
+                            recordTerminal(succeeded: false)
+                        }
+
+                @unknown default:
+                    EmptyView()
+                }
+            }
+        }
+
+        private func recordTerminal(succeeded: Bool) {
+            ImagePerformanceScenarioRecorder.shared.recordTerminal(
+                screen: .trainerHome,
+                resourceID: resourceID,
+                succeeded: succeeded
+            )
+        }
+        #endif
     }
 }
