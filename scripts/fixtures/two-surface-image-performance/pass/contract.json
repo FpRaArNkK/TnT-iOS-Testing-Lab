@@ -1,0 +1,122 @@
+{
+  "schemaVersion": 1,
+  "contractId": "two-surface-image-performance-v1",
+  "frozen": true,
+  "claimBoundary": {
+    "scenarioImagesTerminal": "terminal-state-proxy",
+    "pixelReadyClaim": false,
+    "screensMeasuredIndependently": true,
+    "sourceAttestationScope": "same-profile-executable-physical-comparison",
+    "legacyRebuildFromBaseHeadOrFinalCommitClaim": false
+  },
+  "build": {
+    "configuration": "Profile",
+    "sameExecutableRequired": true,
+    "runtimeVariantCompilationCondition": "TNT_PERFORMANCE_VARIANTS",
+    "runtimeVariantExcludedFromDebugAndRelease": true,
+    "releaseBinaryMustExcludeVariantAndResetSymbols": true
+  },
+  "publication": {
+    "privateAggregateVerificationRequiredForNewPublication": true,
+    "externalEvidenceDirectoryRequired": true,
+    "legacyPublicOnlyModeAllowed": true,
+    "legacyVerificationState": "unavailable-for-legacy-artifact",
+    "externalVerificationState": "verified-external-private-aggregates",
+    "externalSourceAttestation": {
+      "attestationKind": "clean-head-profile-executable",
+      "cleanWorktreeVerified": true,
+      "finalCommitEquivalent": true,
+      "rebuildFromBaseHeadOrFinalCommitVerified": true
+    }
+  },
+  "screens": {
+    "trainer-home": {
+      "baselineVariant": "historical-baseline",
+      "candidateVariant": "existing-candidate",
+      "legacyAttestationKind": "legacy-executable-only",
+      "expectedImageCount": 6,
+      "baselineResponsivenessVariants": ["historical-baseline", "existing-candidate"],
+      "confirmationResponsivenessVariants": ["historical-baseline", "existing-candidate"],
+      "baselineResponsivenessOrder": ["ABBA", "BAAB", "ABBA"],
+      "memoryLabelVariants": {
+        "A": "historical-baseline",
+        "B": "existing-candidate"
+      }
+    },
+    "trainee-home": {
+      "baselineVariant": "current-baseline",
+      "candidateVariant": "new-candidate",
+      "legacyAttestationKind": "legacy-patch-digest-unreproducible",
+      "expectedImageCount": 3,
+      "baselineResponsivenessVariants": ["current-baseline"],
+      "confirmationResponsivenessVariants": ["current-baseline", "new-candidate"],
+      "baselineResponsivenessOrder": ["AAAA", "A"],
+      "memoryLabelVariants": {
+        "C": "current-baseline",
+        "D": "new-candidate"
+      }
+    }
+  },
+  "world": {
+    "trainerCount": 1,
+    "traineeCount": 6,
+    "dietsPerTraineePerDay": 3,
+    "workoutsPerTraineePerDay": 1,
+    "weeklySchedulesPerTrainee": 1,
+    "sharedManifestRequired": true
+  },
+  "sampling": {
+    "baselineValidSamplesPerFamilyAndCacheState": {
+      "trainer-home": 6,
+      "trainee-home": 5
+    },
+    "confirmationOrder": ["ABBA", "BAAB", "ABBA"],
+    "confirmationSamplesPerVariant": 6,
+    "memorySeriesCountPerVariant": 5,
+    "memoryReentriesPerSeries": 6,
+    "memoryConfirmationOrder": ["ABBA", "BAAB", "AB"],
+    "primaryResponsivenessMetrics": [
+      "scenario_images_terminal_ms",
+      "origin_request_count"
+    ]
+  },
+  "thresholds": {
+    "hitchGoodMsPerSecond": 10,
+    "warmTerminalGateMs": 500,
+    "primaryMetricImprovementPercent": 20,
+    "terminalAbsoluteImprovementMs": 100,
+    "hitchImprovementPercent": 30,
+    "requestOrDuplicateReductionPercent": 80,
+    "imageProcessingCpuReductionPercent": 30,
+    "peakMemoryIncreaseAbsoluteMiB": 10,
+    "peakMemoryIncreasePercent": 15
+  },
+  "noise": {
+    "time": "baseline-five-percent",
+    "count": "zero",
+    "memory": "max-control-median-plus-three-mad-or-three-mib",
+    "latencyInconclusive": "max-1.4826-mad-greater-than-effect"
+  },
+  "verdicts": [
+    "adopt",
+    "reject-no-problem",
+    "reject-no-improvement",
+    "reject-guardrail",
+    "inconclusive"
+  ],
+  "invalidSamplesPreserved": true,
+  "publicEvidence": "aggregate-only-user-review-required",
+  "sourceAttestationRequiredFields": [
+    "attestationKind",
+    "cleanWorktreeVerified",
+    "finalCommitEquivalent"
+  ],
+  "privateEvidence": [
+    "device-identifiers",
+    "local-paths",
+    "raw-http",
+    "raw-logs",
+    "tailscale-details",
+    "traces"
+  ]
+}

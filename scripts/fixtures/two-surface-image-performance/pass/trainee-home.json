@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "screen": "trainee-home",
+  "evidenceClass": "physical-device",
+  "sealed": true,
+  "verdict": "reject-no-problem",
+  "codeDisposition": "unchanged",
+  "expectedImageCount": 3,
+  "source": {
+    "appCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "serverBuild": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "fixtureManifest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "profileExecutableDigest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "sourceTreePatchDigest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+    "buildConfiguration": "Profile",
+    "deviceModel": "iPhone 13 Pro",
+    "osVersion": "fixture-os",
+    "attestationKind": "legacy-patch-digest-unreproducible",
+    "attestationScope": "same-profile-executable-physical-comparison",
+    "patchDigestRecomputable": false,
+    "cleanWorktreeVerified": false,
+    "finalCommitEquivalent": false,
+    "rebuildFromBaseHeadOrFinalCommitVerified": false,
+    "sourceAttestationLimitation": "Fixture patch digest is recorded but cannot reproduce the measured source."
+  },
+  "baseline": {
+    "variant": "current-baseline",
+    "screening": {
+      "responsivenessColdValid": 5,
+      "responsivenessWarmValid": 5,
+      "networkColdValid": 5,
+      "networkWarmValid": 5,
+      "memorySeriesValid": 5,
+      "memorySeriesLength": 6
+    },
+    "invalidSamples": []
+  },
+  "gates": {
+    "userVisible": {"open": false, "reasons": []},
+    "resourceRisk": {"open": false, "reasons": []}
+  },
+  "candidate": null,
+  "stopConditionEvidence": "Both frozen baseline gates remained closed, so no new candidate was implemented.",
+  "noUnapprovedProductDiff": true,
+  "performanceClaimPublished": false
+}
