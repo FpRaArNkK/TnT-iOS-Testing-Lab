@@ -92,3 +92,8 @@ Artifacts/**/diagnostics/*.xml
 Artifacts/**/diagnostics/*.trace
 Artifacts/**/diagnostics/*.tracev3
 Artifacts/**/diagnostics/*.xctrace/
+Artifacts/TwoSurfaceImagePerformance/**/*.trace
+Artifacts/TwoSurfaceImagePerformance/**/*.tracev3
+Artifacts/TwoSurfaceImagePerformance/**/*.xctrace
+Artifacts/TwoSurfaceImagePerformance/**/*.xcresult/
+__pycache__/

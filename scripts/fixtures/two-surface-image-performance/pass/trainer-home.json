@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "screen": "trainer-home",
+  "evidenceClass": "physical-device",
+  "sealed": true,
+  "verdict": "reject-no-problem",
+  "codeDisposition": "retained",
+  "expectedImageCount": 6,
+  "source": {
+    "appCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "serverBuild": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "fixtureManifest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "profileExecutableDigest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "buildConfiguration": "Profile",
+    "deviceModel": "iPhone 13 Pro",
+    "osVersion": "fixture-os",
+    "attestationKind": "legacy-executable-only",
+    "attestationScope": "same-profile-executable-physical-comparison",
+    "patchDigestAvailable": false,
+    "cleanWorktreeVerified": false,
+    "finalCommitEquivalent": false,
+    "rebuildFromBaseHeadOrFinalCommitVerified": false,
+    "sourceAttestationLimitation": "Fixture proves only a same-executable physical comparison."
+  },
+  "baseline": {
+    "variant": "historical-baseline",
+    "screening": {
+      "responsivenessColdValid": 6,
+      "responsivenessWarmValid": 6,
+      "networkColdValid": 6,
+      "networkWarmValid": 6,
+      "memorySeriesValid": 5,
+      "memorySeriesLength": 6
+    },
+    "invalidSamples": [
+      {"valid": false, "reason": "fixture invalid-sample preservation check"}
+    ]
+  },
+  "gates": {
+    "userVisible": {"open": false, "reasons": []},
+    "resourceRisk": {"open": false, "reasons": []}
+  },
+  "candidate": null,
+  "stopConditionEvidence": "Both frozen baseline gates remained closed; the pre-existing loader requires a separate code-disposition decision.",
+  "noUnapprovedProductDiff": true,
+  "performanceClaimPublished": false
+}

@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "sealed": true,
+  "contractId": "two-surface-image-performance-v1",
+  "screenVerdicts": {
+    "trainer-home": "reject-no-problem",
+    "trainee-home": "reject-no-problem"
+  },
+  "claimScope": {
+    "performanceComparison": "same-profile-executable physical comparison",
+    "rebuildFromBaseHeadOrFinalCommit": false,
+    "sourceAttestationLimitation": "Fixture does not claim source rebuild equivalence."
+  },
+  "automatedValidation": {
+    "evaluatorRegressionTests": "pass",
+    "commands": [
+      {"command": "fixture-validation", "status": "pass"}
+    ]
+  },
+  "releaseCleanliness": {
+    "debugHasPerformanceVariantCondition": false,
+    "releaseHasPerformanceVariantCondition": false,
+    "releaseBinaryHasVariantArgument": false,
+    "releaseBinaryHasResetSymbol": false
+  },
+  "safetyRegression": {
+    "allRequiredTestsPassed": true
+  },
+  "privacyAudit": {
+    "aggregateOnly": true,
+    "rawEvidenceOutsideTrackedPublicPaths": true,
+    "userApprovedPublicNumbers": true
+  },
+  "publicationIntegrity": {
+    "privateAggregateVerification": "unavailable-for-legacy-artifact",
+    "requiredForNewPublication": true
+  },
+  "productDiffAudit": {
+    "noUnapprovedCandidateDiff": true
+  },
+  "completionEvidence": "Synthetic passing fixture for evaluator regression tests."
+}
