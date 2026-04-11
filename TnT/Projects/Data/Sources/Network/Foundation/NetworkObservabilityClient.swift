@@ -8,6 +8,10 @@
 
 import Foundation
 
+#if TNT_REAL_DEVICE_PERFORMANCE_MEASUREMENT
+import os
+#endif
+
 struct NetworkObservationEvent: Equatable {
     let name: String
     let attributes: [String: String]
@@ -95,9 +99,34 @@ struct RepositoryCacheMetricsRecorder: Sendable {
                     "cache.outcome": event.outcome
                 ]
             )
+            #if TNT_REAL_DEVICE_PERFORMANCE_MEASUREMENT
+            RepositoryCachePerformanceSignpost.record(event)
+            #endif
         }
     }
 }
+
+#if TNT_REAL_DEVICE_PERFORMANCE_MEASUREMENT
+private enum RepositoryCachePerformanceSignpost {
+    private static let log: OSLog = OSLog(
+        subsystem: "com.parkminseo.TnTTestingLab",
+        category: .pointsOfInterest
+    )
+
+    static func record(_ event: RepositoryCacheMetricEvent) {
+        os_signpost(
+            .event,
+            log: log,
+            name: "RepositoryCacheOutcome",
+            "repository=%{public}@ cache_key=%{public}@ outcome=%{public}@ run_id=%{public}@",
+            event.repository as NSString,
+            event.cacheKey as NSString,
+            event.outcome as NSString,
+            ProcessInfo.processInfo.environment["TNT_PERFORMANCE_MEASUREMENT_RUN_ID"] as NSString? ?? "missing"
+        )
+    }
+}
+#endif
 
 enum NetworkObservationEventFactory {
     static func start(

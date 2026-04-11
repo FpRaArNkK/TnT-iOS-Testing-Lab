@@ -12,6 +12,73 @@ import XCTest
 @testable import Domain
 
 final class TraineeRepositoryCacheTests: XCTestCase {
+    #if TNT_REAL_DEVICE_PERFORMANCE_MEASUREMENT
+    func test_screenMeasurementBypass_readsNetworkEveryTimeAndKeepsWritingSnapshots() async throws {
+        let networkService: FakeTraineeNetworkService = FakeTraineeNetworkService(
+            activeDateListResultData: Data("""
+            {"ptLessonDates":["2026-03-24"]}
+            """.utf8),
+            activeDateDetailResultData: Data("""
+            {
+              "date":"2026-03-24",
+              "ptInfo":null,
+              "diets":[{
+                "dietId":101,
+                "date":"2026-03-24T11:00:00Z",
+                "dietImageUrl":"http://fixture.example/images/diet-101.png",
+                "dietType":"BREAKFAST",
+                "memo":"아침 식단"
+              }]
+            }
+            """.utf8),
+            dietRecordDetailResultData: Data("""
+            {
+              "dietId":101,
+              "date":"2026-03-24T11:00:00Z",
+              "dietImageUrl":"http://fixture.example/images/diet-101.png",
+              "dietType":"BREAKFAST",
+              "memo":"아침 식단"
+            }
+            """.utf8)
+        )
+        let cacheStore: FakeTraineeDomainCacheStore = FakeTraineeDomainCacheStore()
+        let metricsRecorder: RepositoryCacheMetricsRecorderSpy = RepositoryCacheMetricsRecorderSpy()
+        let environment: [String: String] = screenMeasurementEnvironment(variant: "cache-bypass")
+        let sut: TraineeRepositoryImpl = TraineeRepositoryImpl(
+            networkService: networkService,
+            cacheStore: cacheStore,
+            sessionTokenClient: .init(readSessionId: { nil }),
+            cacheMetricsRecorder: metricsRecorder.recorder,
+            cachePolicyEnvironment: { environment }
+        )
+
+        for _ in 0..<2 {
+            _ = try await sut.getActiveDateList(startDate: "20260301", endDate: "20260330")
+            _ = try await sut.getActiveDateDetail(date: "20260324")
+            _ = try await sut.getDietRecordDetail(dietId: 101)
+        }
+
+        XCTAssertEqual(networkService.requestedPaths.count, 6)
+        XCTAssertEqual(metricsRecorder.events().filter { $0.outcome == "bypass" }.count, 6)
+        let savedActiveDates: [Date]? = await cacheStore.activeDateList(
+            namespace: "screen-cache-measurement",
+            startDate: "20260301",
+            endDate: "20260330"
+        )
+        let savedActiveDateDetail: TraineeActiveDateDetailEntity? = await cacheStore.activeDateDetail(
+            namespace: "screen-cache-measurement",
+            date: "20260324"
+        )
+        let savedDietRecordDetail: RecordListItemEntity? = await cacheStore.dietRecordDetail(
+            namespace: "screen-cache-measurement",
+            dietId: 101
+        )
+        XCTAssertNotNil(savedActiveDates)
+        XCTAssertNotNil(savedActiveDateDetail)
+        XCTAssertNotNil(savedDietRecordDetail)
+    }
+    #endif
+
     func test_traineeDietWarmFlow_recordsCacheEvidence() async throws {
         let networkService: FakeTraineeNetworkService = FakeTraineeNetworkService(
             activeDateListResultData: Data("""
@@ -468,6 +535,20 @@ final class TraineeRepositoryCacheTests: XCTestCase {
         XCTAssertEqual(retained?.map { $0.toString(format: .yyyyMMdd) }, ["2026-03-25"])
     }
 }
+
+#if TNT_REAL_DEVICE_PERFORMANCE_MEASUREMENT
+private func screenMeasurementEnvironment(variant: String) -> [String: String] {
+    [
+        "TNT_PERFORMANCE_MEASUREMENT_REMOTE_BASE_URL": "http://fixture.example:3002",
+        "TNT_PERFORMANCE_MEASUREMENT_RUN_ID": "run-1",
+        "TNT_PERFORMANCE_MEASUREMENT_COHORT_ID": "cohort-1",
+        "TNT_PERFORMANCE_MEASUREMENT_FLOW_ID": "diet-reentry",
+        "TNT_PERFORMANCE_MEASUREMENT_ITERATION_ID": "diet-reentry-01",
+        "TNT_PERFORMANCE_MEASUREMENT_CACHE_NAMESPACE": "screen-cache-measurement",
+        "TNT_SCREEN_CACHE_PERFORMANCE_VARIANT": variant
+    ]
+}
+#endif
 
 private final class RepositoryCacheMetricsRecorderSpy: @unchecked Sendable {
     private let lock: NSLock = NSLock()

@@ -36,6 +36,7 @@ public struct TraineeRepositoryImpl: TraineeRepository {
     private let sessionCacheClient: SessionDomainCacheClient
     private let cacheFreshTimeInterval: TimeInterval
     private let cacheStaleFallbackTimeInterval: TimeInterval
+    private let cachePolicyEnvironment: @Sendable () -> [String: String]
     
     public init() {
         self.init(
@@ -54,7 +55,10 @@ public struct TraineeRepositoryImpl: TraineeRepository {
         cacheMetricsRecorder: RepositoryCacheMetricsRecorder = .noop,
         sessionCacheClient: SessionDomainCacheClient = .noop,
         cacheFreshTimeInterval: TimeInterval = 60 * 5,
-        cacheStaleFallbackTimeInterval: TimeInterval = 60 * 60 * 24
+        cacheStaleFallbackTimeInterval: TimeInterval = 60 * 60 * 24,
+        cachePolicyEnvironment: @escaping @Sendable () -> [String: String] = {
+            ProcessInfo.processInfo.environment
+        }
     ) {
         self.networkService = networkService
         self.cacheStore = cacheStore
@@ -63,6 +67,7 @@ public struct TraineeRepositoryImpl: TraineeRepository {
         self.sessionCacheClient = sessionCacheClient
         self.cacheFreshTimeInterval = cacheFreshTimeInterval
         self.cacheStaleFallbackTimeInterval = cacheStaleFallbackTimeInterval
+        self.cachePolicyEnvironment = cachePolicyEnvironment
     }
     
     public func postConnectTrainer(_ entity: PostConnectTrainerEntity) async throws -> ConnectionInfoEntity {
@@ -87,9 +92,11 @@ public struct TraineeRepositoryImpl: TraineeRepository {
     
     public func getActiveDateList(startDate: String, endDate: String) async throws -> [Date] {
         let namespace: String? = cacheNamespace
+        let bypassCacheRead: Bool = shouldBypassCacheRead
         let writePermit: SessionCacheWritePermit? = await sessionCacheClient.makeWritePermit(namespace: namespace)
 
-        if let namespace,
+        if !bypassCacheRead,
+           let namespace,
            let cached: [Date] = try? await sessionCacheClient.loadIfAccessible(
             namespace: namespace,
             operation: {
@@ -105,7 +112,10 @@ public struct TraineeRepositoryImpl: TraineeRepository {
             return cached
         }
 
-        recordCacheMetric("trainee.active_date_list", outcome: namespace == nil ? "bypass" : "fresh_miss")
+        recordCacheMetric(
+            "trainee.active_date_list",
+            outcome: bypassCacheRead || namespace == nil ? "bypass" : "fresh_miss"
+        )
 
         do {
             let response: GetActiveDateListResDTO = try await networkService.request(
@@ -129,7 +139,8 @@ public struct TraineeRepositoryImpl: TraineeRepository {
         } catch {
             guard error.allowsRepositoryStaleFallback else { throw error }
 
-            if let namespace,
+            if !bypassCacheRead,
+               let namespace,
                let cached: [Date] = try? await sessionCacheClient.loadIfAccessible(
                 namespace: namespace,
                 operation: {
@@ -150,9 +161,11 @@ public struct TraineeRepositoryImpl: TraineeRepository {
     
     public func getActiveDateDetail(date: String) async throws -> TraineeActiveDateDetailEntity {
         let namespace: String? = cacheNamespace
+        let bypassCacheRead: Bool = shouldBypassCacheRead
         let writePermit: SessionCacheWritePermit? = await sessionCacheClient.makeWritePermit(namespace: namespace)
 
-        if let namespace,
+        if !bypassCacheRead,
+           let namespace,
            let cached: TraineeActiveDateDetailEntity = try? await sessionCacheClient.loadIfAccessible(
             namespace: namespace,
             operation: {
@@ -167,7 +180,10 @@ public struct TraineeRepositoryImpl: TraineeRepository {
             return cached
         }
 
-        recordCacheMetric("trainee.active_date_detail", outcome: namespace == nil ? "bypass" : "fresh_miss")
+        recordCacheMetric(
+            "trainee.active_date_detail",
+            outcome: bypassCacheRead || namespace == nil ? "bypass" : "fresh_miss"
+        )
 
         do {
             let response: GetActiveDateDetailResDTO = try await networkService.request(
@@ -190,7 +206,8 @@ public struct TraineeRepositoryImpl: TraineeRepository {
         } catch {
             guard error.allowsRepositoryStaleFallback else { throw error }
 
-            if let namespace,
+            if !bypassCacheRead,
+               let namespace,
                let cached: TraineeActiveDateDetailEntity = try? await sessionCacheClient.loadIfAccessible(
                 namespace: namespace,
                 operation: {
@@ -210,9 +227,11 @@ public struct TraineeRepositoryImpl: TraineeRepository {
     
     public func getDietRecordDetail(dietId: Int) async throws -> RecordListItemEntity {
         let namespace: String? = cacheNamespace
+        let bypassCacheRead: Bool = shouldBypassCacheRead
         let writePermit: SessionCacheWritePermit? = await sessionCacheClient.makeWritePermit(namespace: namespace)
 
-        if let namespace,
+        if !bypassCacheRead,
+           let namespace,
            let cached: RecordListItemEntity = try? await sessionCacheClient.loadIfAccessible(
             namespace: namespace,
             operation: {
@@ -227,7 +246,10 @@ public struct TraineeRepositoryImpl: TraineeRepository {
             return cached
         }
 
-        recordCacheMetric("trainee.diet_record_detail", outcome: namespace == nil ? "bypass" : "fresh_miss")
+        recordCacheMetric(
+            "trainee.diet_record_detail",
+            outcome: bypassCacheRead || namespace == nil ? "bypass" : "fresh_miss"
+        )
 
         do {
             let response: DietResDTO = try await networkService.request(
@@ -250,7 +272,8 @@ public struct TraineeRepositoryImpl: TraineeRepository {
         } catch {
             guard error.allowsRepositoryStaleFallback else { throw error }
 
-            if let namespace,
+            if !bypassCacheRead,
+               let namespace,
                let cached: RecordListItemEntity = try? await sessionCacheClient.loadIfAccessible(
                 namespace: namespace,
                 operation: {
@@ -281,10 +304,15 @@ private extension TraineeRepositoryImpl {
     }
 
     var cacheNamespace: String? {
-        guard let sessionId: String = try? sessionTokenClient.readSessionId(),
-              !sessionId.isEmpty else {
-            return nil
-        }
-        return sessionId
+        MeasurementCacheNamespacePolicy.resolve(
+            storedSessionId: try? sessionTokenClient.readSessionId(),
+            environment: cachePolicyEnvironment()
+        )
+    }
+
+    var shouldBypassCacheRead: Bool {
+        ScreenCacheMeasurementPolicy.shouldBypassCacheRead(
+            environment: cachePolicyEnvironment()
+        )
     }
 }

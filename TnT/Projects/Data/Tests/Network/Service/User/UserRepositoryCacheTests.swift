@@ -12,6 +12,42 @@ import XCTest
 @testable import Domain
 
 final class UserRepositoryCacheTests: XCTestCase {
+    #if TNT_REAL_DEVICE_PERFORMANCE_MEASUREMENT
+    func test_screenMeasurementBypass_readsNetworkEveryTimeAndKeepsWritingSnapshot() async throws {
+        let cacheStore: FakeUserDomainCacheStore = FakeUserDomainCacheStore()
+        let networkService: CacheFakeUserNetworkService = CacheFakeUserNetworkService(
+            myPageInfoResultData: makeMyPageResponseData(name: "network")
+        )
+        let metricsRecorder: RepositoryCacheMetricsRecorderSpy = RepositoryCacheMetricsRecorderSpy()
+        let environment: [String: String] = [
+            "TNT_PERFORMANCE_MEASUREMENT_REMOTE_BASE_URL": "http://fixture.example:3002",
+            "TNT_PERFORMANCE_MEASUREMENT_RUN_ID": "run-1",
+            "TNT_PERFORMANCE_MEASUREMENT_COHORT_ID": "cohort-1",
+            "TNT_PERFORMANCE_MEASUREMENT_FLOW_ID": "my-page-reentry",
+            "TNT_PERFORMANCE_MEASUREMENT_ITERATION_ID": "my-page-reentry-01",
+            "TNT_PERFORMANCE_MEASUREMENT_CACHE_NAMESPACE": "screen-cache-measurement",
+            "TNT_SCREEN_CACHE_PERFORMANCE_VARIANT": "cache-bypass"
+        ]
+        let sut: UserRepositoryImpl = makeSUT(
+            networkService: networkService,
+            cacheStore: cacheStore,
+            sessionTokenClient: .init(readSessionId: { nil }),
+            cacheMetricsRecorder: metricsRecorder.recorder,
+            cachePolicyEnvironment: { environment }
+        )
+
+        _ = try await sut.getMyPageInfo()
+        _ = try await sut.getMyPageInfo()
+
+        XCTAssertEqual(networkService.requestedPaths, ["/members", "/members"])
+        XCTAssertEqual(metricsRecorder.events().filter { $0.outcome == "bypass" }.count, 2)
+        let savedNamespace: String? = await cacheStore.lastNamespace()
+        let savedMyPageInfo: UserMyPageEntity? = await cacheStore.savedMyPageInfo()
+        XCTAssertEqual(savedNamespace, "screen-cache-measurement")
+        XCTAssertEqual(savedMyPageInfo?.name, "network")
+    }
+    #endif
+
     func test_myPageProfileWarmFlow_recordsCacheEvidence() async throws {
         let cacheStore: FakeUserDomainCacheStore = FakeUserDomainCacheStore()
         let networkService: CacheFakeUserNetworkService = CacheFakeUserNetworkService()
@@ -300,7 +336,10 @@ private extension UserRepositoryCacheTests {
         cacheStore: FakeUserDomainCacheStore,
         sessionTokenClient: SessionTokenClient = .init(readSessionId: { "session-A" }),
         cacheMetricsRecorder: RepositoryCacheMetricsRecorder = .noop,
-        sessionCacheClient: SessionDomainCacheClient = .noop
+        sessionCacheClient: SessionDomainCacheClient = .noop,
+        cachePolicyEnvironment: @escaping @Sendable () -> [String: String] = {
+            ProcessInfo.processInfo.environment
+        }
     ) -> UserRepositoryImpl {
         UserRepositoryImpl(
             networkService: networkService,
@@ -309,7 +348,8 @@ private extension UserRepositoryCacheTests {
             cacheMetricsRecorder: cacheMetricsRecorder,
             sessionCacheClient: sessionCacheClient,
             cacheFreshTimeInterval: 60 * 5,
-            cacheStaleFallbackTimeInterval: 60 * 60 * 24
+            cacheStaleFallbackTimeInterval: 60 * 60 * 24,
+            cachePolicyEnvironment: cachePolicyEnvironment
         )
     }
 }
