@@ -12,5 +12,8 @@ let project: Project = Project.staticLibraryProejct(
     name: "Data",
     resource: false,
     includeTests: true,
-    testDependencies: DependencyInformation.dependencies(of: "Data")
+    testDependencies: DependencyInformation.dependencies(of: "Data"),
+    productTestExclusions: ["Tests/LocalStorage/DomainCache/DomainCacheBackendBenchmarkTests.swift"],
+    separatedTestTargetName: "DataPerformanceTests",
+    separatedTestSources: ["Tests/LocalStorage/DomainCache/DomainCacheBackendBenchmarkTests.swift"]
 )

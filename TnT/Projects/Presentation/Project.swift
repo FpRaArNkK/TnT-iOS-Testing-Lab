@@ -12,5 +12,8 @@ let project = Project.staticLibraryProejct(
     name: "Presentation",
     resource: false,
     includeTests: true,
-    testDependencies: DependencyInformation.dependencies(of: "Presentation")
+    testDependencies: DependencyInformation.dependencies(of: "Presentation"),
+    productTestExclusions: ["Tests/Performance/**"],
+    separatedTestTargetName: "PresentationPerformanceTests",
+    separatedTestSources: ["Tests/Performance/**"]
 )

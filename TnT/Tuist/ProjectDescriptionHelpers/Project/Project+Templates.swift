@@ -77,7 +77,10 @@ public extension Project {
         resource: Bool,
         dependenceis: [TargetDependency] = [],
         includeTests: Bool = false,
-        testDependencies: [TargetDependency] = []
+        testDependencies: [TargetDependency] = [],
+        productTestExclusions: [Path] = [],
+        separatedTestTargetName: String? = nil,
+        separatedTestSources: SourceFilesList? = nil
     ) -> Project {
         let defaultScheme = Scheme.scheme(
             schemeName: name,
@@ -112,11 +115,39 @@ public extension Project {
         ]
 
         if includeTests {
+            let productTestSources: SourceFilesList = productTestExclusions.isEmpty
+                ? ["Tests/**"]
+                : .sourceFilesList(
+                    globs: [
+                        .glob("Tests/**", excluding: productTestExclusions)
+                    ]
+                )
             targets.append(
                 Target.unitTestTarget(
                     name: "\(name)Tests",
                     testedTargetName: name,
+                    sources: productTestSources,
                     dependencies: testDependencies
+                )
+            )
+        }
+
+        var schemes: [Scheme] = [defaultScheme, debugScheme, releaseScheme, profileScheme]
+
+        if let separatedTestTargetName,
+           let separatedTestSources {
+            targets.append(
+                Target.unitTestTarget(
+                    name: separatedTestTargetName,
+                    testedTargetName: name,
+                    sources: separatedTestSources,
+                    dependencies: testDependencies
+                )
+            )
+            schemes.append(
+                .separatedTestScheme(
+                    name: separatedTestTargetName,
+                    testedTargetName: name
                 )
             )
         }
@@ -127,7 +158,7 @@ public extension Project {
             options: customOption,
             settings: Configuration.defaultSettings(),
             targets: targets,
-            schemes: [defaultScheme, debugScheme, releaseScheme, profileScheme]
+            schemes: schemes
         )
     }
 }

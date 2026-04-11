@@ -59,3 +59,34 @@ extension Scheme {
         )
     }
 }
+
+public extension Scheme {
+    static func separatedTestScheme(
+        name: String,
+        testedTargetName: String
+    ) -> Scheme {
+        .scheme(
+            name: name,
+            buildAction: .buildAction(
+                targets: [
+                    .target(testedTargetName),
+                    .target(name)
+                ]
+            ),
+            testAction: .targets(
+                [
+                    .testableTarget(
+                        target: .target(name),
+                        parallelization: .disabled
+                    )
+                ],
+                configuration: .profile,
+                expandVariableFromTarget: .target(testedTargetName),
+                options: .options(
+                    coverage: true,
+                    codeCoverageTargets: [.target(testedTargetName)]
+                )
+            )
+        )
+    }
+}
