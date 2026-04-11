@@ -66,7 +66,9 @@ public struct TraineeHomeFeature {
             view_isPopUpPresented: Bool = false
         ) {
             #if TNT_PERFORMANCE_VARIANTS
-            let measurementDate: Date? = ImagePerformanceMeasurementRuntime.configuration.measurementDate
+            let measurementDate: Date? =
+                ScreenCacheMeasurementRuntime.configuration.measurementDate
+                ?? ImagePerformanceMeasurementRuntime.configuration.measurementDate
             self.selectedDate = measurementDate ?? selectedDate
             self.view_currentPage = measurementDate ?? view_currentPage
             #else
@@ -243,11 +245,31 @@ public struct TraineeHomeFeature {
                 
             case .updateEvents(let newEvents):
                 state.events.merge(newEvents) { _, new in new }
+                #if TNT_PERFORMANCE_VARIANTS
+                Task { @MainActor in
+                    ScreenCacheAutomationController.shared.consume(.homeActiveDatesReady)
+                }
+                #endif
                 return .none
                 
             case let .setContent(sessionInfo, records):
                 state.sessionInfo = sessionInfo
                 state.records = records
+                #if TNT_PERFORMANCE_VARIANTS
+                let dietIDs: Set<Int> = Set(
+                    records.compactMap { record in
+                        guard case .diet? = record.type else { return nil }
+                        return record.id
+                    }
+                )
+                Task { @MainActor in
+                    ScreenCacheAutomationController.shared.consume(
+                        .homeContentReady(
+                            dietIDs: dietIDs
+                        )
+                    )
+                }
+                #endif
                 return .none
                 
             case .showPopUp:

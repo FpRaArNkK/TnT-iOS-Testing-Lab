@@ -43,6 +43,12 @@ public struct TraineeMainTabView: View {
         .onReceive(NotificationCenter.default.publisher(for: .imagePerformanceSelectTraineeHome)) { _ in
             send(.selectTab(.home))
         }
+        .onReceive(NotificationCenter.default.publisher(for: .screenCachePerformanceSelectTraineeMyPage)) { _ in
+            send(.selectTab(.mypage))
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .screenCachePerformanceSelectTraineeHome)) { _ in
+            send(.selectTab(.home))
+        }
         #endif
     }
     

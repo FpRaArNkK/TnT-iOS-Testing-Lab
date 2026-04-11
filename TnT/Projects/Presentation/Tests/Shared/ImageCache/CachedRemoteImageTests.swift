@@ -266,6 +266,31 @@ final class CachedRemoteImageTests: XCTestCase {
         XCTAssertEqual(requestCount, 2)
     }
 
+    func test_image_whenCacheReadIsBypassed_fetchesEveryTimeButStillWritesCache() async throws {
+        let diskStore: FakeRemoteImageDiskStore = FakeRemoteImageDiskStore(data: try makePNGData())
+        let fetcher: RemoteImageFetchRecorder = RemoteImageFetchRecorder(data: try makePNGData())
+        let metricsRecorder: RemoteImageMetricsRecorderSpy = RemoteImageMetricsRecorderSpy()
+        let sut: RemoteImagePipeline = makeSUT(
+            diskStore: diskStore,
+            fetcher: fetcher,
+            metricsRecorder: metricsRecorder.recorder,
+            shouldBypassCacheRead: { true }
+        )
+        let url: URL = try makeURL()
+
+        _ = try await sut.image(for: url)
+        _ = try await sut.image(for: url)
+
+        let requestCount: Int = await fetcher.requestCount()
+        XCTAssertEqual(requestCount, 2)
+        XCTAssertEqual(diskStore.dataCallCount, 0)
+        XCTAssertEqual(diskStore.saveCallCount, 2)
+        XCTAssertEqual(
+            metricsRecorder.events().filter { $0.name == "image.cache.bypass" }.count,
+            2
+        )
+    }
+
     #if TNT_PERFORMANCE_VARIANTS
     func test_resetForPerformanceMeasurement_clearsMemoryDiskAndURLCache() async throws {
         let diskStore: FakeRemoteImageDiskStore = FakeRemoteImageDiskStore()
@@ -380,7 +405,8 @@ private extension CachedRemoteImageTests {
         fetcher: RemoteImageFetchRecorder,
         maxDiskCacheAge: TimeInterval = 60 * 60 * 24 * 7,
         maxDiskCacheBytes: Int = 100 * 1024 * 1024,
-        metricsRecorder: RemoteImageMetricsRecorder = .noop
+        metricsRecorder: RemoteImageMetricsRecorder = .noop,
+        shouldBypassCacheRead: @escaping @Sendable () -> Bool = { false }
     ) -> RemoteImagePipeline {
         RemoteImagePipeline(
             diskStore: diskStore.store,
@@ -389,7 +415,8 @@ private extension CachedRemoteImageTests {
             metricsRecorder: metricsRecorder,
             fetchData: { url in
                 try await fetcher.fetch(url: url)
-            }
+            },
+            shouldBypassCacheRead: shouldBypassCacheRead
         )
     }
 

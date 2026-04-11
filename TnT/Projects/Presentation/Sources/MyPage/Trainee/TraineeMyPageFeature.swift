@@ -243,6 +243,11 @@ public struct TraineeMyPageFeature {
 
                 case .onAppear:
                     screenPerformanceMetricsRecorder.mark(screen: "trainee_my_page", marker: "appear")
+                    #if TNT_PERFORMANCE_VARIANTS
+                    Task { @MainActor in
+                        ScreenCacheAutomationController.shared.consume(.myPageAppeared)
+                    }
+                    #endif
                     return .merge(
                         self.getAppPushNotificationAllowed(state: &state, tryToggle: false),
                         .send(.api(.myPageInfo))
@@ -360,6 +365,11 @@ public struct TraineeMyPageFeature {
                 state.userName = myPageInfo.name
                 state.userImageUrl = myPageInfo.profileImageUrl
                 screenPerformanceMetricsRecorder.mark(screen: "trainee_my_page", marker: "content_ready")
+                #if TNT_PERFORMANCE_VARIANTS
+                Task { @MainActor in
+                    ScreenCacheAutomationController.shared.consume(.myPageContentReady)
+                }
+                #endif
                 return .none
 
             case .setPopUpStatus(let popUp):

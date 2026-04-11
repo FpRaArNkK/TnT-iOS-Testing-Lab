@@ -1,0 +1,318 @@
+//
+//  ScreenUseCasePerformanceAutomation.swift
+//  Presentation
+//
+//  Created by 박민서 on 4/11/26.
+//  Copyright © 2025 yapp25thTeamTnT. All rights reserved.
+//
+
+import Foundation
+
+#if TNT_PERFORMANCE_VARIANTS
+import os
+
+@MainActor
+final class ScreenCacheAutomationController {
+    static let shared: ScreenCacheAutomationController = .init()
+
+    private let configuration: ScreenUseCasePerformanceConfiguration
+    private var state: ScreenUseCasePerformanceAutomationState?
+    private var journeySignpostID: OSSignpostID?
+    private var homeSignpostID: OSSignpostID?
+    private var detailSignpostID: OSSignpostID?
+    private var myPageSignpostID: OSSignpostID?
+
+    init(configuration: ScreenUseCasePerformanceConfiguration = .init()) {
+        self.configuration = configuration
+        guard configuration.isEnabled,
+              configuration.shouldAutomate,
+              let screen: ScreenUseCasePerformanceScreen = configuration.screen else {
+            return
+        }
+        state = .init(screen: screen, dietID: configuration.dietID)
+        ScreenUseCasePerformanceImageBypassGate.shared.reset()
+        PerformanceMetricLog.emit(
+            kind: "screen_cache",
+            name: "ScreenCacheAutomationStarted",
+            attributes: ScreenCacheMeasurementRuntime.attributes(screen: screen)
+        )
+    }
+
+    func consume(_ event: ScreenUseCasePerformanceEvent) {
+        guard var state else { return }
+        let decisions: [ScreenUseCasePerformanceDecision] = state.consume(event)
+        self.state = state
+        decisions.forEach(apply)
+    }
+
+    private func apply(_ decision: ScreenUseCasePerformanceDecision) {
+        switch decision {
+        case .openPrimeDiet(let dietID):
+            postAfterYield(name: .screenCachePerformanceOpenDietDetail, object: dietID)
+
+        case .dismissPrimeDiet:
+            postAfterYield(name: .screenCachePerformanceDismissDietDetail)
+
+        case .selectMyPageBarrier:
+            postAfterYield(name: .screenCachePerformanceSelectTraineeMyPage)
+
+        case .selectHomeBarrier:
+            postAfterYield(name: .screenCachePerformanceSelectTraineeHome)
+
+        case .beginMeasuredHomeReentry:
+            beginMeasuredPhase(screen: .dietReentry) { [weak self] in
+                guard let self else { return }
+                journeySignpostID = ScreenUseCasePerformanceSignpost.beginDietJourney()
+                homeSignpostID = ScreenUseCasePerformanceSignpost.beginDietHomeReentry()
+                recordMarker(screen: .dietReentry, marker: "journey_started", phase: "home_reentry")
+                postAfterYield(name: .screenCachePerformanceSelectTraineeHome)
+            }
+
+        case .beginMeasuredDietDetail(let dietID):
+            if let homeSignpostID {
+                ScreenUseCasePerformanceSignpost.endDietHomeReentry(homeSignpostID)
+                self.homeSignpostID = nil
+            }
+            ScreenUseCasePerformanceImageBypassGate.shared.activate()
+            detailSignpostID = ScreenUseCasePerformanceSignpost.beginDietDetailOpen()
+            recordMarker(screen: .dietReentry, marker: "home_view_presented", phase: "home_reentry")
+            postAfterYield(name: .screenCachePerformanceOpenDietDetail, object: dietID)
+
+        case .beginMeasuredMyPageReentry:
+            beginMeasuredPhase(screen: .myPageReentry) { [weak self] in
+                guard let self else { return }
+                ScreenUseCasePerformanceImageBypassGate.shared.activate()
+                myPageSignpostID = ScreenUseCasePerformanceSignpost.beginMyPageReentry()
+                recordMarker(screen: .myPageReentry, marker: "journey_started", phase: "my_page_reentry")
+                postAfterYield(name: .screenCachePerformanceSelectTraineeMyPage)
+            }
+
+        case .completeDiet(let imageSucceeded):
+            if let detailSignpostID {
+                ScreenUseCasePerformanceSignpost.endDietDetailOpen(detailSignpostID)
+                self.detailSignpostID = nil
+            }
+            if let journeySignpostID {
+                ScreenUseCasePerformanceSignpost.endDietJourney(journeySignpostID)
+                self.journeySignpostID = nil
+            }
+            recordTerminal(screen: .dietReentry, imageSucceeded: imageSucceeded)
+
+        case .completeMyPage(let imageSucceeded):
+            if let myPageSignpostID {
+                ScreenUseCasePerformanceSignpost.endMyPageReentry(myPageSignpostID)
+                self.myPageSignpostID = nil
+            }
+            recordTerminal(screen: .myPageReentry, imageSucceeded: imageSucceeded)
+        }
+    }
+
+    private func recordMarker(
+        screen: ScreenUseCasePerformanceScreen,
+        marker: String,
+        phase: String
+    ) {
+        ScreenPerformanceMetricsRecorder.performanceIfEnabled.mark(
+            screen: screen.rawValue,
+            marker: marker
+        )
+        PerformanceMetricLog.emit(
+            kind: "screen_cache",
+            name: marker,
+            attributes: ScreenCacheMeasurementRuntime.attributes(
+                screen: screen,
+                phase: phase
+            )
+        )
+    }
+
+    private func recordTerminal(
+        screen: ScreenUseCasePerformanceScreen,
+        imageSucceeded: Bool
+    ) {
+        var attributes: [String: String] = ScreenCacheMeasurementRuntime.attributes(
+            screen: screen,
+            phase: "measured"
+        )
+        attributes["image.terminal_result"] = imageSucceeded ? "success" : "failure"
+        recordMarker(screen: screen, marker: "view_presented", phase: "measured")
+        PerformanceMetricLog.emit(
+            kind: "screen_cache",
+            name: "ScreenCacheAutomationCompleted",
+            attributes: attributes
+        )
+        ScreenUseCasePerformanceSignpost.recordAutomationCompleted(
+            screen: screen,
+            imageSucceeded: imageSucceeded
+        )
+    }
+
+    private func postAfterYield(name: Notification.Name, object: Any? = nil) {
+        Task { @MainActor in
+            await Task.yield()
+            NotificationCenter.default.post(name: name, object: object)
+        }
+    }
+
+    private func beginMeasuredPhase(
+        screen: ScreenUseCasePerformanceScreen,
+        action: @escaping @MainActor () -> Void
+    ) {
+        Task { @MainActor in
+            do {
+                try await ScreenCacheServerPhaseMarker.markMeasuredPhase()
+                action()
+            } catch {
+                var attributes: [String: String] =
+                    ScreenCacheMeasurementRuntime.attributes(screen: screen)
+                attributes["error.type"] = String(describing: type(of: error))
+                PerformanceMetricLog.emit(
+                    kind: "screen_cache",
+                    name: "ScreenCacheMeasuredPhaseFailed",
+                    attributes: attributes
+                )
+            }
+        }
+    }
+}
+
+enum ScreenCacheServerPhaseMarker {
+    private struct RequestBody: Encodable {
+        let runId: String
+        let byMs: Int
+    }
+
+    static func markMeasuredPhase(
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        session: URLSession = .shared
+    ) async throws {
+        guard let baseURLValue: String = environment[
+            "TNT_PERFORMANCE_MEASUREMENT_REMOTE_BASE_URL"
+        ],
+        let runID: String = environment["TNT_PERFORMANCE_MEASUREMENT_RUN_ID"],
+        let baseURL: URL = URL(string: baseURLValue) else {
+            throw URLError(.badURL)
+        }
+
+        let url: URL = baseURL
+            .appendingPathComponent("__scenario")
+            .appendingPathComponent("clock")
+            .appendingPathComponent("advance")
+        var request: URLRequest = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONEncoder().encode(RequestBody(runId: runID, byMs: 90_000))
+
+        let (_, response): (Data, URLResponse) = try await session.data(for: request)
+        guard let httpResponse: HTTPURLResponse = response as? HTTPURLResponse,
+              (200..<300).contains(httpResponse.statusCode) else {
+            throw URLError(.badServerResponse)
+        }
+    }
+}
+
+enum ScreenUseCasePerformanceSignpost {
+    private static let log: OSLog = OSLog(
+        subsystem: "com.parkminseo.TnTTestingLab",
+        category: .pointsOfInterest
+    )
+
+    static func beginDietJourney() -> OSSignpostID {
+        begin(name: "ScreenCacheDietJourney", screen: .dietReentry)
+    }
+
+    static func endDietJourney(_ id: OSSignpostID) {
+        end(name: "ScreenCacheDietJourney", id: id, screen: .dietReentry)
+    }
+
+    static func beginDietHomeReentry() -> OSSignpostID {
+        begin(name: "ScreenCacheDietHomeReentry", screen: .dietReentry)
+    }
+
+    static func endDietHomeReentry(_ id: OSSignpostID) {
+        end(name: "ScreenCacheDietHomeReentry", id: id, screen: .dietReentry)
+    }
+
+    static func beginDietDetailOpen() -> OSSignpostID {
+        begin(name: "ScreenCacheDietDetailOpen", screen: .dietReentry)
+    }
+
+    static func endDietDetailOpen(_ id: OSSignpostID) {
+        end(name: "ScreenCacheDietDetailOpen", id: id, screen: .dietReentry)
+    }
+
+    static func beginMyPageReentry() -> OSSignpostID {
+        begin(name: "ScreenCacheMyPageReentry", screen: .myPageReentry)
+    }
+
+    static func endMyPageReentry(_ id: OSSignpostID) {
+        end(name: "ScreenCacheMyPageReentry", id: id, screen: .myPageReentry)
+    }
+
+    static func recordAutomationCompleted(
+        screen: ScreenUseCasePerformanceScreen,
+        imageSucceeded: Bool
+    ) {
+        os_signpost(
+            .event,
+            log: log,
+            name: "ScreenCacheAutomationCompleted",
+            "screen=%{public}@ variant=%{public}@ run_id=%{public}@ image_success=%{public}@ thermal=%{public}@",
+            screen.rawValue as NSString,
+            ScreenCacheMeasurementRuntime.configuration.variant?.rawValue as NSString? ?? "invalid",
+            ProcessInfo.processInfo.environment["TNT_PERFORMANCE_MEASUREMENT_RUN_ID"] as NSString? ?? "missing",
+            String(imageSucceeded) as NSString,
+            ProcessInfo.processInfo.thermalState.screenCachePerformanceName as NSString
+        )
+    }
+
+    private static func begin(
+        name: StaticString,
+        screen: ScreenUseCasePerformanceScreen
+    ) -> OSSignpostID {
+        let id: OSSignpostID = OSSignpostID(log: log)
+        os_signpost(
+            .begin,
+            log: log,
+            name: name,
+            signpostID: id,
+            "screen=%{public}@ variant=%{public}@ run_id=%{public}@ thermal=%{public}@",
+            screen.rawValue as NSString,
+            ScreenCacheMeasurementRuntime.configuration.variant?.rawValue as NSString? ?? "invalid",
+            ProcessInfo.processInfo.environment["TNT_PERFORMANCE_MEASUREMENT_RUN_ID"] as NSString? ?? "missing",
+            ProcessInfo.processInfo.thermalState.screenCachePerformanceName as NSString
+        )
+        return id
+    }
+
+    private static func end(
+        name: StaticString,
+        id: OSSignpostID,
+        screen: ScreenUseCasePerformanceScreen
+    ) {
+        os_signpost(
+            .end,
+            log: log,
+            name: name,
+            signpostID: id,
+            "screen=%{public}@ variant=%{public}@ run_id=%{public}@ thermal=%{public}@",
+            screen.rawValue as NSString,
+            ScreenCacheMeasurementRuntime.configuration.variant?.rawValue as NSString? ?? "invalid",
+            ProcessInfo.processInfo.environment["TNT_PERFORMANCE_MEASUREMENT_RUN_ID"] as NSString? ?? "missing",
+            ProcessInfo.processInfo.thermalState.screenCachePerformanceName as NSString
+        )
+    }
+}
+
+private extension ProcessInfo.ThermalState {
+    var screenCachePerformanceName: String {
+        switch self {
+        case .nominal: "nominal"
+        case .fair: "fair"
+        case .serious: "serious"
+        case .critical: "critical"
+        @unknown default: "unknown"
+        }
+    }
+}
+#endif

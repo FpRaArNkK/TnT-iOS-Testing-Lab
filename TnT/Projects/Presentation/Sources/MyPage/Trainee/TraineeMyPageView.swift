@@ -168,6 +168,13 @@ private extension TraineeMyPageView {
                             .aspectRatio(contentMode: .fill)
                             .frame(width: 132, height: 132)
                             .clipShape(Circle())
+                            #if TNT_PERFORMANCE_VARIANTS
+                            .onAppear {
+                                ScreenCacheAutomationController.shared.consume(
+                                    .myPageImageTerminal(succeeded: true)
+                                )
+                            }
+                            #endif
                         
                     case .failure:
                         Image(.imgDefaultTraineeImage)
@@ -175,6 +182,13 @@ private extension TraineeMyPageView {
                             .aspectRatio(contentMode: .fill)
                             .frame(width: 132, height: 132)
                             .clipShape(Circle())
+                            #if TNT_PERFORMANCE_VARIANTS
+                            .onAppear {
+                                ScreenCacheAutomationController.shared.consume(
+                                    .myPageImageTerminal(succeeded: false)
+                                )
+                            }
+                            #endif
                         
                     @unknown default:
                         EmptyView()
@@ -186,6 +200,13 @@ private extension TraineeMyPageView {
                     .scaledToFill()
                     .frame(width: 132, height: 132)
                     .clipShape(Circle())
+                    #if TNT_PERFORMANCE_VARIANTS
+                    .onAppear {
+                        ScreenCacheAutomationController.shared.consume(
+                            .myPageImageTerminal(succeeded: false)
+                        )
+                    }
+                    #endif
             }
         }
     }
