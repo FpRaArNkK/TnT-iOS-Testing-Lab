@@ -91,6 +91,11 @@ public struct TraineeDietRecordDetailFeature {
                     
                 case .onAppear:
                     screenPerformanceMetricsRecorder.mark(screen: "trainee_diet_record_detail", marker: "appear")
+                    #if TNT_PERFORMANCE_VARIANTS
+                    Task { @MainActor in
+                        ScreenCacheAutomationController.shared.consume(.dietAppeared)
+                    }
+                    #endif
                     return .send(.api(.getDietRecordDetail))
                 }
                 
@@ -110,6 +115,11 @@ public struct TraineeDietRecordDetailFeature {
                 state.dietDate = info.date
                 state.dietInfo = info.title
                 screenPerformanceMetricsRecorder.mark(screen: "trainee_diet_record_detail", marker: "content_ready")
+                #if TNT_PERFORMANCE_VARIANTS
+                Task { @MainActor in
+                    ScreenCacheAutomationController.shared.consume(.dietContentReady)
+                }
+                #endif
                 return .none
                 
             case .setNavigating:

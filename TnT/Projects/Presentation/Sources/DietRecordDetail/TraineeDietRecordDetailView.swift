@@ -54,6 +54,14 @@ public struct TraineeDietRecordDetailView: View {
         .onAppear {
             send(.onAppear)
         }
+        #if TNT_PERFORMANCE_VARIANTS
+        .onReceive(NotificationCenter.default.publisher(for: .screenCachePerformanceDismissDietDetail)) { _ in
+            dismiss()
+        }
+        .onDisappear {
+            ScreenCacheAutomationController.shared.consume(.dietDisappeared)
+        }
+        #endif
     }
     
     // MARK: - Sections
@@ -80,9 +88,23 @@ public struct TraineeDietRecordDetailView: View {
                 }
                 .aspectRatio(1.0, contentMode: .fit)
                 .padding(20)
+                #if TNT_PERFORMANCE_VARIANTS
+                .onAppear {
+                    ScreenCacheAutomationController.shared.consume(
+                        .dietImageTerminal(succeeded: true)
+                    )
+                }
+                #endif
                 
             case .failure:
                 EmptyView()
+                    #if TNT_PERFORMANCE_VARIANTS
+                    .onAppear {
+                        ScreenCacheAutomationController.shared.consume(
+                            .dietImageTerminal(succeeded: false)
+                        )
+                    }
+                    #endif
             }
         }
     }

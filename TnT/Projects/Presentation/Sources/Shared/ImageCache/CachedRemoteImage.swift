@@ -64,8 +64,32 @@ struct RemoteImageMetricsRecorder: Sendable {
             name: event.name,
             attributes: event.attributes
         )
+        #if TNT_PERFORMANCE_VARIANTS
+        RemoteImageCachePerformanceSignpost.record(event)
+        #endif
     }
 }
+
+#if TNT_PERFORMANCE_VARIANTS
+private enum RemoteImageCachePerformanceSignpost {
+    private static let log: OSLog = OSLog(
+        subsystem: "com.parkminseo.TnTTestingLab",
+        category: .pointsOfInterest
+    )
+
+    static func record(_ event: RemoteImageMetricEvent) {
+        os_signpost(
+            .event,
+            log: log,
+            name: "RemoteImageCacheOutcome",
+            "event=%{public}@ source=%{public}@ run_id=%{public}@",
+            event.name as NSString,
+            (event.attributes["cache.source"] ?? "none") as NSString,
+            ProcessInfo.processInfo.environment["TNT_PERFORMANCE_MEASUREMENT_RUN_ID"] as NSString? ?? "missing"
+        )
+    }
+}
+#endif
 
 struct RemoteImageCacheClient: Sendable {
     let purgeUserData: @Sendable () async throws -> Void
@@ -161,6 +185,7 @@ actor RemoteImagePipeline {
     private var requestedURLs: Set<URL> = []
     #endif
     private let fetchData: @Sendable (URL) async throws -> (Data, URLResponse)
+    private let shouldBypassCacheRead: @Sendable () -> Bool
     private var cacheGeneration: UInt = 0
     private var inFlightTasks: [URL: InFlightRequest] = [:]
 
@@ -171,7 +196,14 @@ actor RemoteImagePipeline {
         maxDiskCacheBytes: Int = 100 * 1024 * 1024,
         now: @escaping @Sendable () -> Date = { Date() },
         metricsRecorder: RemoteImageMetricsRecorder = .noop,
-        fetchData: @escaping @Sendable (URL) async throws -> (Data, URLResponse) = RemoteImageTransport.fetch
+        fetchData: @escaping @Sendable (URL) async throws -> (Data, URLResponse) = RemoteImageTransport.fetch,
+        shouldBypassCacheRead: @escaping @Sendable () -> Bool = {
+            #if TNT_PERFORMANCE_VARIANTS
+            ScreenUseCasePerformanceImageBypassGate.shared.shouldBypassCacheRead()
+            #else
+            false
+            #endif
+        }
     ) {
         memoryCache.countLimit = 100
         memoryCache.totalCostLimit = 50 * 1024 * 1024
@@ -185,6 +217,7 @@ actor RemoteImagePipeline {
         self.urlCache = .shared
         #endif
         self.fetchData = fetchData
+        self.shouldBypassCacheRead = shouldBypassCacheRead
     }
 
     #if TNT_PERFORMANCE_VARIANTS
@@ -196,7 +229,10 @@ actor RemoteImagePipeline {
         now: @escaping @Sendable () -> Date = { Date() },
         metricsRecorder: RemoteImageMetricsRecorder = .noop,
         measurementURLCache: URLCache,
-        fetchData: @escaping @Sendable (URL) async throws -> (Data, URLResponse)
+        fetchData: @escaping @Sendable (URL) async throws -> (Data, URLResponse),
+        shouldBypassCacheRead: @escaping @Sendable () -> Bool = {
+            ScreenUseCasePerformanceImageBypassGate.shared.shouldBypassCacheRead()
+        }
     ) {
         memoryCache.countLimit = 100
         memoryCache.totalCostLimit = 50 * 1024 * 1024
@@ -208,6 +244,7 @@ actor RemoteImagePipeline {
         self.metricsRecorder = metricsRecorder
         self.urlCache = measurementURLCache
         self.fetchData = fetchData
+        self.shouldBypassCacheRead = shouldBypassCacheRead
     }
     #endif
 
@@ -216,8 +253,10 @@ actor RemoteImagePipeline {
         requestedURLs.insert(url)
         #endif
         let startedAt: Date = now()
+        let bypassCacheRead: Bool = shouldBypassCacheRead()
 
-        if let cachedImage: UIImage = memoryCache.object(forKey: url as NSURL) {
+        if !bypassCacheRead,
+           let cachedImage: UIImage = memoryCache.object(forKey: url as NSURL) {
             recordMetric(
                 name: "image.cache.hit",
                 attributes: [
@@ -241,7 +280,8 @@ actor RemoteImagePipeline {
             try await loadImage(
                 for: url,
                 startedAt: startedAt,
-                generation: generation
+                generation: generation,
+                bypassCacheRead: bypassCacheRead
             )
         }
         inFlightTasks[url] = .init(generation: generation, task: task)
@@ -300,9 +340,11 @@ private extension RemoteImagePipeline {
     func loadImage(
         for url: URL,
         startedAt: Date,
-        generation: UInt
+        generation: UInt,
+        bypassCacheRead: Bool
     ) async throws -> UIImage {
-        if let data: Data = try? diskStore.data(
+        if !bypassCacheRead,
+           let data: Data = try? diskStore.data(
             for: url,
             maxAge: maxDiskCacheAge,
             now: now()
@@ -326,10 +368,17 @@ private extension RemoteImagePipeline {
             )
         }
 
-        recordMetric(
-            name: "image.cache.miss",
-            attributes: ["cache.source": "memory_and_disk"]
-        )
+        if bypassCacheRead {
+            recordMetric(
+                name: "image.cache.bypass",
+                attributes: ["cache.source": "memory_and_disk"]
+            )
+        } else {
+            recordMetric(
+                name: "image.cache.miss",
+                attributes: ["cache.source": "memory_and_disk"]
+            )
+        }
 
         #if TNT_PERFORMANCE_VARIANTS
         let requestSignpostID: OSSignpostID = ImagePerformanceSignpost.beginImageRequest(

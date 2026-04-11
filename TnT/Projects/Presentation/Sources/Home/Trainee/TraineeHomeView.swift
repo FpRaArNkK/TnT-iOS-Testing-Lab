@@ -104,8 +104,18 @@ public struct TraineeHomeView: View {
         }
         .onAppear {
             send(.onAppear)
+            #if TNT_PERFORMANCE_VARIANTS
+            ScreenCacheAutomationController.shared.consume(.homeAppeared)
+            #endif
         }
         #if TNT_PERFORMANCE_VARIANTS
+        .onReceive(NotificationCenter.default.publisher(for: .screenCachePerformanceOpenDietDetail)) { notification in
+            guard let dietID: Int = notification.object as? Int,
+                  store.records.contains(where: { $0.id == dietID }) else {
+                return
+            }
+            send(.tapRecordItem(type: .diet(type: .breakfast), id: dietID))
+        }
         .scrollPosition(id: $imagePerformanceScrollTarget)
         .onReceive(NotificationCenter.default.publisher(for: .imagePerformanceScrollToBottom)) { _ in
             withAnimation(.linear(duration: 0.5)) {
