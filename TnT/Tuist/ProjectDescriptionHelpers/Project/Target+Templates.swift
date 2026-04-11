@@ -39,6 +39,7 @@ public extension Target {
     static func unitTestTarget(
         name: String,
         testedTargetName: String,
+        sources: SourceFilesList = ["Tests/**"],
         dependencies: [TargetDependency] = []
     ) -> Target {
         return Target.target(
@@ -48,7 +49,7 @@ public extension Target {
             bundleId: "\(organizationName).\(appName).\(name)",
             deploymentTargets: deploymentTargets,
             infoPlist: .default,
-            sources: ["Tests/**"],
+            sources: sources,
             scripts: [.swiftLint],
             dependencies: [.target(name: testedTargetName)] + dependencies
         )
