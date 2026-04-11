@@ -90,6 +90,48 @@ struct PerformanceMeasurementContext: Equatable {
     }
 }
 
+enum MeasurementCacheNamespacePolicy {
+    private static let namespaceKey: String = "TNT_PERFORMANCE_MEASUREMENT_CACHE_NAMESPACE"
+
+    static func resolve(
+        storedSessionId: String?,
+        environment: [String: String]
+    ) -> String? {
+        #if TNT_REAL_DEVICE_PERFORMANCE_MEASUREMENT
+        if PerformanceMeasurementContext.resolve(environment: environment) != nil,
+           let measurementNamespace: String = normalized(environment[namespaceKey]) {
+            return measurementNamespace
+        }
+        #endif
+
+        return normalized(storedSessionId)
+    }
+
+    private static func normalized(_ value: String?) -> String? {
+        guard let normalizedValue: String = value?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !normalizedValue.isEmpty else {
+            return nil
+        }
+        return normalizedValue
+    }
+}
+
+enum ScreenCacheMeasurementPolicy {
+    private static let variantKey: String = "TNT_SCREEN_CACHE_PERFORMANCE_VARIANT"
+    private static let cacheBypassVariant: String = "cache-bypass"
+
+    static func shouldBypassCacheRead(environment: [String: String]) -> Bool {
+        #if TNT_REAL_DEVICE_PERFORMANCE_MEASUREMENT
+        guard PerformanceMeasurementContext.resolve(environment: environment) != nil else {
+            return false
+        }
+        return environment[variantKey] == cacheBypassVariant
+        #else
+        return false
+        #endif
+    }
+}
+
 /// Network 모듈에서 사용되는 환경 변수(Config)들을 관리하는 구조체
 /// - Info.plist에 설정된 값을 가져와 활용
 struct Config {

@@ -177,6 +177,15 @@ actor FakeTraineeDomainCacheStore: TraineeDomainCacheStoring {
         ] = .init(value: entity, age: isFresh ? 0 : 60 * 10)
     }
 
+    func dietRecordDetail(
+        namespace: String,
+        dietId: Int
+    ) -> RecordListItemEntity? {
+        dietRecordDetails[
+            .init(namespace: namespace, dietId: dietId)
+        ]?.value
+    }
+
     func activeDateDetailMaxAgeCalls() -> [TimeInterval?] {
         activeDateDetailMaxAges
     }

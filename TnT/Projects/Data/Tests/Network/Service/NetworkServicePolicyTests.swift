@@ -279,6 +279,15 @@ final class NetworkServicePolicyTests: XCTestCase {
             "stored-session"
         )
     }
+
+    func test_screenCachePolicy_defaultBuild_ignoresMeasurementBypass() {
+        var environment: [String: String] = completeMeasurementEnvironment(
+            cacheNamespace: "measurement-cache"
+        )
+        environment["TNT_SCREEN_CACHE_PERFORMANCE_VARIANT"] = "cache-bypass"
+
+        XCTAssertFalse(ScreenCacheMeasurementPolicy.shouldBypassCacheRead(environment: environment))
+    }
     #else
     func test_cacheNamespace_measurementBuild_usesIsolatedOverride() {
         XCTAssertEqual(
@@ -310,6 +319,27 @@ final class NetworkServicePolicyTests: XCTestCase {
                 storedSessionId: "stored-session",
                 environment: completeMeasurementEnvironment(cacheNamespace: "measurement-cache")
             )
+        )
+    }
+
+    func test_screenCachePolicy_measurementBuild_acceptsOnlyCompleteBypassVariant() {
+        var bypassEnvironment: [String: String] = completeMeasurementEnvironment(
+            cacheNamespace: "measurement-cache"
+        )
+        bypassEnvironment["TNT_SCREEN_CACHE_PERFORMANCE_VARIANT"] = "cache-bypass"
+        XCTAssertTrue(
+            ScreenCacheMeasurementPolicy.shouldBypassCacheRead(environment: bypassEnvironment)
+        )
+
+        bypassEnvironment["TNT_SCREEN_CACHE_PERFORMANCE_VARIANT"] = "cache-enabled"
+        XCTAssertFalse(
+            ScreenCacheMeasurementPolicy.shouldBypassCacheRead(environment: bypassEnvironment)
+        )
+
+        bypassEnvironment["TNT_SCREEN_CACHE_PERFORMANCE_VARIANT"] = "cache-bypass"
+        bypassEnvironment.removeValue(forKey: "TNT_PERFORMANCE_MEASUREMENT_ITERATION_ID")
+        XCTAssertFalse(
+            ScreenCacheMeasurementPolicy.shouldBypassCacheRead(environment: bypassEnvironment)
         )
     }
     #endif
