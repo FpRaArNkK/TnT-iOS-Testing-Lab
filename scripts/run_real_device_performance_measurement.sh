@@ -192,10 +192,10 @@ run_simulator_readiness() {
     cd "$repo_root"
     xcodebuild test \
       -workspace TnT/TNT.xcworkspace \
-      -scheme Presentation \
+      -scheme PresentationPerformanceTests \
       -destination "platform=iOS Simulator,id=$simulator_udid" \
-      "-only-testing:PresentationTests/RealDevicePerformanceMeasurementTests/test_realDeviceMeasurementSimulatorReadiness_recordsServerIdentityLifecycleAndCorrelation" \
-      "-only-testing:PresentationTests/RealDevicePerformanceMeasurementTests/test_realDeviceMeasurementRunCleanup_deletesRunAfterCreateResponseDecodeFailure" \
+      "-only-testing:PresentationPerformanceTests/RealDevicePerformanceMeasurementTests/test_realDeviceMeasurementSimulatorReadiness_recordsServerIdentityLifecycleAndCorrelation" \
+      "-only-testing:PresentationPerformanceTests/RealDevicePerformanceMeasurementTests/test_realDeviceMeasurementRunCleanup_deletesRunAfterCreateResponseDecodeFailure" \
       'OTHER_SWIFT_FLAGS=$(inherited) -DTNT_REAL_DEVICE_PERFORMANCE_MEASUREMENT' \
       ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS=NO \
       ASSETCATALOG_COMPILER_GENERATE_ASSET_SYMBOLS=NO \
