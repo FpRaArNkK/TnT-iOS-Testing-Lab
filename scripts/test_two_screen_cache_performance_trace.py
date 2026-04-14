@@ -173,6 +173,13 @@ class ExtractTwoScreenCachePerformanceTraceTests(unittest.TestCase):
                 "responseBytes": 200,
                 "startedAt": "2026-04-15T17:42:54.200Z",
             },
+            {
+                "runId": run_id,
+                "phase": "revisit",
+                "kind": "core",
+                "route": "POST /__scenario/clock/advance",
+                "finishedAt": "2026-04-15T17:42:55.000Z",
+            },
         ])
         requests.append({
             "runId": run_id,
