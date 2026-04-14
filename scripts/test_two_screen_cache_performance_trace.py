@@ -148,15 +148,39 @@ class ExtractTwoScreenCachePerformanceTraceTests(unittest.TestCase):
                 "kind": "api",
                 "route": route,
                 "responseBytes": 100,
+                "finishedAt": (
+                    "2026-04-15T17:42:55.000Z"
+                    if route == "GET /trainees/diets/:dietId"
+                    else "2026-04-15T17:42:54.000Z"
+                ),
             }
             for route in extractor.SCENARIOS["diet-reentry"]["apiRoutes"]
         ]
+        requests.extend([
+            {
+                "runId": run_id,
+                "phase": "revisit",
+                "kind": "image",
+                "resource": "trainee-diet-image",
+                "responseBytes": 200,
+                "startedAt": "2026-04-15T17:42:54.100Z",
+            },
+            {
+                "runId": run_id,
+                "phase": "revisit",
+                "kind": "image",
+                "resource": "trainee-diet-image",
+                "responseBytes": 200,
+                "startedAt": "2026-04-15T17:42:54.200Z",
+            },
+        ])
         requests.append({
             "runId": run_id,
             "phase": "revisit",
             "kind": "image",
             "resource": "trainee-diet-image",
             "responseBytes": 200,
+            "startedAt": "2026-04-15T17:42:55.100Z",
         })
         result = extractor.extract(
             signpost_xml(rows),
