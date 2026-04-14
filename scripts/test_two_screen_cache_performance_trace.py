@@ -84,6 +84,51 @@ def metrics(
     }
 
 
+def my_page_rows(run_id: str, variant: str) -> list[dict[str, str | int]]:
+    repository_outcome = "bypass" if variant == "cache-bypass" else "fresh_hit"
+    image_event = (
+        "event=image.request.success source=network"
+        if variant == "cache-bypass"
+        else "event=image.cache.hit source=memory"
+    )
+    rows = interval_rows(
+        "ScreenCacheMyPageReentry",
+        "my-page",
+        1_000,
+        5_000,
+        "my-page-reentry",
+        variant,
+        run_id,
+    )
+    rows.extend([
+        row(
+            2_000,
+            "RepositoryCacheOutcome",
+            "event",
+            (
+                "repository=UserRepository cache_key=user.my_page_info "
+                f"outcome={repository_outcome} run_id={run_id}"
+            ),
+        ),
+        row(
+            3_000,
+            "RemoteImageCacheOutcome",
+            "event",
+            f"{image_event} run_id={run_id}",
+        ),
+        row(
+            5_100,
+            "ScreenCacheAutomationCompleted",
+            "event",
+            (
+                f"screen=my-page-reentry variant={variant} run_id={run_id} "
+                "image_success=true thermal=nominal"
+            ),
+        ),
+    ])
+    return rows
+
+
 class ExtractTwoScreenCachePerformanceTraceTests(unittest.TestCase):
     def test_extracts_valid_diet_bypass_sample(self) -> None:
         run_id = "diet-bypass-01"
@@ -328,6 +373,104 @@ class ExtractTwoScreenCachePerformanceTraceTests(unittest.TestCase):
         self.assertIn("API route contract", result["invalidReason"])
         self.assertIn("server identity", result["invalidReason"])
         self.assertIn("thermal state", result["invalidReason"])
+
+    def test_rejects_unexpected_enabled_api_request(self) -> None:
+        run_id = "my-page-enabled-unexpected-api"
+        manifest = "sha256:" + "e" * 64
+        result = extractor.extract(
+            signpost_xml(my_page_rows(run_id, "cache-enabled")),
+            {
+                "screen": "my-page-reentry",
+                "variant": "cache-enabled",
+                "runId": run_id,
+                "serverBuild": "a" * 40,
+                "fixtureVersion": "two-surface-image-performance-v1",
+                "fixtureManifest": manifest,
+            },
+            metrics(run_id, manifest, [{
+                "runId": run_id,
+                "phase": "revisit",
+                "kind": "api",
+                "route": "GET /notifications",
+                "responseBytes": 100,
+            }]),
+        )
+
+        self.assertFalse(result["valid"])
+        self.assertIn("API route contract", result["invalidReason"])
+        self.assertEqual(result["apiRoutes"], ["/notifications"])
+        self.assertEqual(result["apiResponseBytes"], 100)
+
+    def test_rejects_duplicate_bypass_api_request(self) -> None:
+        run_id = "my-page-bypass-duplicate-api"
+        manifest = "sha256:" + "f" * 64
+        requests = [
+            {
+                "runId": run_id,
+                "phase": "revisit",
+                "kind": "api",
+                "route": "GET /members",
+                "responseBytes": 100,
+            },
+            {
+                "runId": run_id,
+                "phase": "revisit",
+                "kind": "api",
+                "route": "GET /members",
+                "responseBytes": 200,
+            },
+            {
+                "runId": run_id,
+                "phase": "revisit",
+                "kind": "image",
+                "resource": "member-profile-image",
+                "responseBytes": 300,
+            },
+        ]
+        result = extractor.extract(
+            signpost_xml(my_page_rows(run_id, "cache-bypass")),
+            {
+                "screen": "my-page-reentry",
+                "variant": "cache-bypass",
+                "runId": run_id,
+                "serverBuild": "a" * 40,
+                "fixtureVersion": "two-surface-image-performance-v1",
+                "fixtureManifest": manifest,
+            },
+            metrics(run_id, manifest, requests),
+        )
+
+        self.assertFalse(result["valid"])
+        self.assertIn("API route contract", result["invalidReason"])
+        self.assertEqual(result["apiRoutes"], ["/members", "/members"])
+        self.assertEqual(result["apiResponseBytes"], 300)
+
+    def test_rejects_ambiguous_image_terminal_sources(self) -> None:
+        run_id = "my-page-enabled-mixed-image-source"
+        manifest = "sha256:" + "1" * 64
+        rows = my_page_rows(run_id, "cache-enabled")
+        rows.append(row(
+            2_500,
+            "RemoteImageCacheOutcome",
+            "event",
+            f"event=image.cache.hit source=disk run_id={run_id}",
+        ))
+        result = extractor.extract(
+            signpost_xml(rows),
+            {
+                "screen": "my-page-reentry",
+                "variant": "cache-enabled",
+                "runId": run_id,
+                "serverBuild": "a" * 40,
+                "fixtureVersion": "two-surface-image-performance-v1",
+                "fixtureManifest": manifest,
+            },
+            metrics(run_id, manifest, []),
+        )
+
+        self.assertFalse(result["valid"])
+        self.assertIn("image source", result["invalidReason"])
+        self.assertEqual(result["imageSource"], "unknown")
 
 
 if __name__ == "__main__":
