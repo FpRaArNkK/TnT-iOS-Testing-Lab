@@ -102,6 +102,7 @@ final class ScreenUseCasePerformanceMeasurementTests: XCTestCase {
         XCTAssertEqual(sut.consume(.homeContentReady(dietIDs: [])), [])
         XCTAssertEqual(sut.consume(.homeActiveDatesReady), [.selectMyPageBarrier])
         XCTAssertEqual(sut.consume(.myPageAppeared), [])
+        XCTAssertEqual(sut.consume(.myPageImageTerminal(succeeded: false)), [])
         XCTAssertEqual(sut.consume(.myPageContentReady), [])
         XCTAssertEqual(
             sut.consume(.myPageImageTerminal(succeeded: true)),
@@ -114,6 +115,7 @@ final class ScreenUseCasePerformanceMeasurementTests: XCTestCase {
             [.beginMeasuredMyPageReentry]
         )
         XCTAssertEqual(sut.consume(.myPageAppeared), [])
+        XCTAssertEqual(sut.consume(.myPageImageTerminal(succeeded: false)), [])
         XCTAssertEqual(sut.consume(.myPageContentReady), [])
         XCTAssertEqual(
             sut.consume(.myPageImageTerminal(succeeded: true)),
