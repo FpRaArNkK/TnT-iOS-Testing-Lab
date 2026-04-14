@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 import json
 import os
 import re
@@ -242,6 +243,7 @@ def extract(
         start, end = primary[0], primary[1]
 
     spans: dict[str, float] = {}
+    span_intervals: dict[str, tuple[int, int]] = {}
     span_errors: list[str] = []
     for signpost_name, output_name in spec["spans"].items():
         found, _, invalid = intervals(rows, signpost_name)
@@ -257,6 +259,7 @@ def extract(
             span_errors.append(f"{output_name} interval count/boundary mismatch")
         else:
             spans[output_name] = round((selected[0][1] - selected[0][0]) / 1_000_000, 3)
+            span_intervals[output_name] = (selected[0][0], selected[0][1])
 
     completion_events = event_rows(
         rows,
@@ -276,59 +279,77 @@ def extract(
 
     repository_events = event_rows(rows, "RepositoryCacheOutcome", start, end)
     expected_outcome = "bypass" if variant == "cache-bypass" else "fresh_hit"
-    repository_by_key: dict[str, tuple[int, str]] = {}
+    repository_by_key: dict[str, list[tuple[int, str]]] = {
+        key: [] for key in spec["cacheKeys"]
+    }
     for timestamp, message in repository_events:
         if (
             message_field(message, "run_id") != run_id
             or message_field(message, "repository") != spec["repository"]
-            or message_field(message, "outcome") != expected_outcome
         ):
             continue
         cache_key = message_field(message, "cache_key")
-        if cache_key in spec["cacheKeys"] and cache_key not in repository_by_key:
-            repository_by_key[cache_key] = (timestamp, expected_outcome)
+        if cache_key in repository_by_key:
+            repository_by_key[cache_key].append(
+                (timestamp, message_field(message, "outcome") or "missing")
+            )
     repository_outcomes = [
-        "miss" if repository_by_key[key][1] == "bypass" else "fresh_hit"
+        "miss" if repository_by_key[key][0][1] == "bypass" else "fresh_hit"
         for key in spec["cacheKeys"]
-        if key in repository_by_key
+        if len(repository_by_key[key]) == 1
+        and repository_by_key[key][0][1] == expected_outcome
     ]
 
-    image_events = event_rows(rows, "RemoteImageCacheOutcome", start, end)
+    image_scope = span_intervals.get("diet_detail_open", (start, end))
+    image_events = event_rows(
+        rows,
+        "RemoteImageCacheOutcome",
+        image_scope[0],
+        image_scope[1],
+    )
     expected_image_event = (
         "image.request.success"
         if variant == "cache-bypass"
         else "image.cache.hit"
     )
     expected_image_source = "network" if variant == "cache-bypass" else "memory"
-    matching_image_events = [
+    terminal_image_events = [
         (timestamp, message)
         for timestamp, message in image_events
         if message_field(message, "run_id") == run_id
-        and message_field(message, "event") == expected_image_event
+        and message_field(message, "event")
+        in {"image.request.success", "image.cache.hit"}
+    ]
+    matching_image_events = [
+        (timestamp, message)
+        for timestamp, message in terminal_image_events
+        if message_field(message, "event") == expected_image_event
         and message_field(message, "source") == expected_image_source
     ]
-    image_timestamp = matching_image_events[-1][0] if matching_image_events else None
+    image_timestamp = (
+        matching_image_events[0][0]
+        if len(terminal_image_events) == 1 and len(matching_image_events) == 1
+        else None
+    )
 
     revisit_requests = [
         request
         for request in server_metrics.get("requests", [])
         if request.get("runId") == run_id and request.get("phase") == "revisit"
     ]
-    api_requests = {
-        request.get("route"): request
+    api_requests = [
+        request
         for request in revisit_requests
         if request.get("kind") == "api"
-    }
-    api_routes = [
-        normalized_route(route)
-        for route in spec["apiRoutes"]
-        if route in api_requests
     ]
-    image_requests = [
+    api_routes = [
+        normalized_route(str(request.get("route", "")))
+        for request in api_requests
+    ]
+    all_image_requests = [
         request
         for request in revisit_requests
         if request.get("kind") == "image"
-        and request.get("resource") == spec["imageResource"]
     ]
     image_boundary_route = spec.get("imageAfterBoundaryRoute")
     image_boundary_requests = [
@@ -339,11 +360,16 @@ def extract(
     ]
     if image_boundary_route is not None and image_boundary_requests:
         anchor_finished_at = image_boundary_requests[-1].get("finishedAt", "")
-        image_requests = [
+        all_image_requests = [
             request
-            for request in image_requests
+            for request in all_image_requests
             if request.get("startedAt", "") >= anchor_finished_at
         ]
+    image_requests = [
+        request
+        for request in all_image_requests
+        if request.get("resource") == spec["imageResource"]
+    ]
 
     trace_identity_matched = (
         primary is not None
@@ -360,8 +386,12 @@ def extract(
     )
     domain_ready_before_view = (
         completion_timestamp is not None
-        and len(repository_by_key) == len(spec["cacheKeys"])
-        and all(timestamp <= completion_timestamp for timestamp, _ in repository_by_key.values())
+        and all(
+            len(events) == 1
+            and events[0][1] == expected_outcome
+            and events[0][0] <= completion_timestamp
+            for events in repository_by_key.values()
+        )
     )
     image_success_before_view = (
         completion_timestamp is not None
@@ -384,8 +414,11 @@ def extract(
         "single view-presented marker": len(matching_completion) == 1,
         "repository outcomes": len(repository_outcomes) == len(spec["cacheKeys"]),
         "image source": image_timestamp is not None,
-        "API route contract": api_routes == expected_api_routes,
-        "image origin contract": len(image_requests) == expected_image_count,
+        "API route contract": Counter(api_routes) == Counter(expected_api_routes),
+        "image origin contract": (
+            len(all_image_requests) == expected_image_count
+            and len(image_requests) == expected_image_count
+        ),
         "domain-ready ordering": domain_ready_before_view,
         "image-success ordering": image_success_before_view,
         "trace identity": trace_identity_matched,
@@ -402,9 +435,8 @@ def extract(
         "spansMs": spans,
         "apiRoutes": api_routes,
         "apiResponseBytes": sum(
-            int(api_requests[route].get("responseBytes", 0))
-            for route in spec["apiRoutes"]
-            if route in api_requests
+            int(request.get("responseBytes", 0))
+            for request in api_requests
         ),
         "imageOriginCount": len(image_requests),
         "imageResponseBytes": sum(

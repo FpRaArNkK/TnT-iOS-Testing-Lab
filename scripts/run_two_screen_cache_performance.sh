@@ -9,10 +9,15 @@ Usage: run_two_screen_cache_performance.sh \
   --device-id <device-selector> --app-path <Profile TnTApp.app> \
   --output-dir <private-dir-outside-repo> \
   [--mode pilot|formal] [--max-attempts 3] \
-  [--public-artifact-dir <repo-dir>]
+  [--public-artifact-dir <repo-dir>] \
+  [--release-binary <Release .app executable>] \
+  [--regression-receipt <verified JSON receipt>]
 
-Formal mode requires a clean worktree and a fresh public artifact directory.
+Formal mode requires a clean worktree, a fresh public artifact directory,
+the inspected Release executable, and a regression receipt.
 The app must be a Profile build from repository HEAD with TNTSourceCommit set.
+Formal collection verifies all evidence but leaves closeout PENDING.
+Run the evaluator with --finalize-closeout only after user review.
 USAGE
 }
 
@@ -27,6 +32,8 @@ device_id=""
 app_path=""
 output_dir=""
 public_artifact_dir=""
+release_binary=""
+regression_receipt=""
 mode="pilot"
 max_attempts=3
 
@@ -38,6 +45,8 @@ while [[ $# -gt 0 ]]; do
     --app-path) app_path="${2:-}"; shift 2 ;;
     --output-dir) output_dir="${2:-}"; shift 2 ;;
     --public-artifact-dir) public_artifact_dir="${2:-}"; shift 2 ;;
+    --release-binary) release_binary="${2:-}"; shift 2 ;;
+    --regression-receipt) regression_receipt="${2:-}"; shift 2 ;;
     --mode) mode="${2:-}"; shift 2 ;;
     --max-attempts) max_attempts="${2:-}"; shift 2 ;;
     -h|--help) usage; exit 0 ;;
@@ -52,11 +61,11 @@ done
 [[ "$mode" == "pilot" || "$mode" == "formal" ]] || fail "mode must be pilot or formal"
 [[ "$max_attempts" =~ ^[1-9][0-9]*$ ]] || fail "max-attempts must be positive"
 [[ -d "$app_path" ]] || fail "Profile app not found: $app_path"
-if [[ "$mode" == "formal" && -z "$public_artifact_dir" ]]; then
-  fail "formal mode requires --public-artifact-dir"
+if [[ "$mode" == "formal" && ( -z "$public_artifact_dir" || -z "$release_binary" || -z "$regression_receipt" ) ]]; then
+  fail "formal mode requires --public-artifact-dir, --release-binary, and --regression-receipt"
 fi
 
-for command in curl jq python3 shasum strings xcrun; do
+for command in curl ditto jq python3 shasum strings xcrun; do
   command -v "$command" >/dev/null || fail "missing command: $command"
 done
 
@@ -135,6 +144,8 @@ xcrun devicectl device install app --device "$canonical_device_id" "$app_path" >
 
 extractor="$repo_root/scripts/extract_two_screen_cache_performance_trace.py"
 sealer="$repo_root/scripts/seal_two_screen_cache_performance.py"
+evaluator="$repo_root/scripts/evaluate_two_screen_cache_performance.py"
+extractor_digest="$(shasum -a 256 "$extractor" | awk '{print $1}')"
 cohort="two-screen-cache-${mode}-$(date +%Y%m%d-%H%M%S)"
 if [[ "$mode" == "pilot" ]]; then
   sequence=(cache-bypass cache-enabled)
@@ -206,10 +217,6 @@ for screen in diet-reentry my-page-reentry; do
         --env "TNT_SCREEN_CACHE_PERFORMANCE_VARIANT=$variant" \
         --env "TNT_PERFORMANCE_METRICS=1" \
         --launch -- com.parkminseo.TnTTestingLab \
-        -TNTImagePerformanceScreen trainee-home \
-        -TNTImagePerformanceVariant current-baseline \
-        -TNTImagePerformanceDate 2026-04-07 \
-        -TNTResetImageCaches \
         -TNTScreenCachePerformanceScreen "$screen" \
         -TNTScreenCachePerformanceVariant "$variant" \
         -TNTScreenCachePerformanceDate 2026-04-07 \
@@ -241,12 +248,38 @@ for screen in diet-reentry my-page-reentry; do
         accepted_dir="$output_dir/valid/$screen/$(printf '%02d' "$position")"
         mkdir -p "$accepted_dir"
         cp "$sample" "$accepted_dir/sample.json"
+        cp "$metadata" "$accepted_dir/metadata.json"
+        cp "$metrics" "$accepted_dir/server-metrics.json"
+        trace_archive="$accepted_dir/recording.trace.zip"
+        ditto -c -k --keepParent "$trace" "$trace_archive"
+        trace_digest="$(shasum -a 256 "$trace_archive" | awk '{print $1}')"
+        metadata_digest="$(shasum -a 256 "$metadata" | awk '{print $1}')"
+        metrics_digest="$(shasum -a 256 "$metrics" | awk '{print $1}')"
+        sample_digest="$(python3 -c \
+          'import hashlib,json,sys; value=json.load(open(sys.argv[1], encoding="utf-8")); payload=json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8"); print(hashlib.sha256(payload).hexdigest())' \
+          "$sample")"
         jq -n \
-          --arg trace "$trace" \
+          --arg trace "$trace_archive" \
           --arg run "$run_id" \
+          --arg trace_digest "sha256:$trace_digest" \
+          --arg metadata_digest "sha256:$metadata_digest" \
+          --arg metrics_digest "sha256:$metrics_digest" \
+          --arg sample_digest "sha256:$sample_digest" \
+          --arg extractor_digest "sha256:$extractor_digest" \
           --argjson position "$position" \
           --argjson attempt "$attempt" \
-          '{runId:$run,sequencePosition:$position,attempt:$attempt,tracePathLocal:$trace}' \
+          '{
+            schemaVersion:1,
+            runId:$run,
+            sequencePosition:$position,
+            attempt:$attempt,
+            tracePathLocal:$trace,
+            traceDigest:$trace_digest,
+            metadataDigest:$metadata_digest,
+            serverMetricsDigest:$metrics_digest,
+            sampleDigest:$sample_digest,
+            extractorDigest:$extractor_digest
+          }' \
           > "$accepted_dir/provenance-private.json"
         accepted=1
         echo "accepted screen=$screen position=$position variant=$variant attempt=$attempt"
@@ -288,11 +321,21 @@ if [[ "$mode" == "formal" ]]; then
     --evidence-dir "$evidence_dir" \
     --app-commit "$app_commit" \
     --server-build "$expected_server_build" \
-    --fixture-manifest "$(jq -r '.fixtureManifest' "$output_dir/attempts/diet-reentry/position-01/attempt-01/metadata.json")" \
+    --fixture-manifest "$(jq -r '.fixtureManifest' "$output_dir/valid/diet-reentry/01/metadata.json")" \
     --profile-executable-digest "sha256:$profile_digest" \
+    --release-binary "$release_binary" \
+    --regression-receipt "$regression_receipt" \
     --device-model "$device_model" \
     --os-version "$os_version" \
     --source-attestation "Physical-device Instruments capture against the frozen local fixture contract"
+  python3 "$evaluator" \
+    --artifact-dir "$public_artifact_dir" \
+    --publication-evidence-dir "$evidence_dir" \
+    --raw-evidence-dir "$output_dir/valid" \
+    --release-binary "$release_binary" \
+    --regression-receipt "$regression_receipt" \
+    --expected-app-commit "$app_commit" \
+    --allow-pending-closeout
 fi
 
 echo "Two-screen cache performance automation completed: mode=$mode output=$output_dir"

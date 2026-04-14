@@ -31,14 +31,116 @@ def require_fresh_directory(path: Path) -> None:
         path.mkdir(parents=True)
 
 
-def load_samples(valid_dir: Path, scenario: str) -> list[dict[str, Any]]:
+def load_samples(
+    valid_dir: Path,
+    scenario: str,
+    provenance: dict[str, Any],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     sample_paths = sorted((valid_dir / scenario).glob("[0-9][0-9]/sample.json"))
     if len(sample_paths) != len(evaluator.EXECUTION_ORDER):
         raise ValueError(f"{scenario} requires exactly ten accepted sample files")
     samples = [load_json(path) for path in sample_paths]
+    evidence: list[dict[str, Any]] = []
     for index, variant in enumerate(evaluator.EXECUTION_ORDER):
         evaluator.validate_sample(samples[index], scenario, variant, index)
-    return samples
+        sample_path = sample_paths[index]
+        accepted_dir = sample_path.parent
+        raw_provenance = evaluator.require_keys(
+            load_json(accepted_dir / "provenance-private.json"),
+            {
+                "schemaVersion",
+                "runId",
+                "sequencePosition",
+                "attempt",
+                "tracePathLocal",
+                "traceDigest",
+                "metadataDigest",
+                "serverMetricsDigest",
+                "sampleDigest",
+                "extractorDigest",
+            },
+            f"{scenario}.accepted[{index}].provenance",
+        )
+        if raw_provenance["schemaVersion"] != 1:
+            raise ValueError("accepted sample provenance schemaVersion must be 1")
+        if (
+            raw_provenance["runId"] != samples[index]["runId"]
+            or raw_provenance["sequencePosition"] != index + 1
+        ):
+            raise ValueError("accepted sample provenance identity mismatch")
+        evaluator.require_integer(
+            raw_provenance["attempt"],
+            f"{scenario}.accepted[{index}].attempt",
+            positive=True,
+        )
+        trace_path = Path(raw_provenance["tracePathLocal"])
+        digest_sources = {
+            "traceDigest": trace_path,
+            "metadataDigest": accepted_dir / "metadata.json",
+            "serverMetricsDigest": accepted_dir / "server-metrics.json",
+            "extractorDigest": Path(__file__).with_name(
+                "extract_two_screen_cache_performance_trace.py"
+            ),
+        }
+        for field, source in digest_sources.items():
+            expected = evaluator.require_digest(
+                raw_provenance[field],
+                f"{scenario}.accepted[{index}].{field}",
+            )
+            if evaluator.sha256_file(source) != expected:
+                raise ValueError(
+                    f"{scenario} accepted sample evidence digest mismatch: {field}"
+                )
+        expected_sample_digest = evaluator.require_digest(
+            raw_provenance["sampleDigest"],
+            f"{scenario}.accepted[{index}].sampleDigest",
+        )
+        if evaluator.sha256_json(samples[index]) != expected_sample_digest:
+            raise ValueError(
+                f"{scenario} accepted sample evidence digest mismatch: sampleDigest"
+            )
+        metadata = evaluator.require_keys(
+            load_json(accepted_dir / "metadata.json"),
+            {
+                "screen",
+                "variant",
+                "runId",
+                "serverBuild",
+                "fixtureVersion",
+                "fixtureManifest",
+            },
+            f"{scenario}.accepted[{index}].metadata",
+        )
+        if metadata != {
+            "screen": scenario,
+            "variant": variant,
+            "runId": samples[index]["runId"],
+            "serverBuild": provenance["serverBuild"],
+            "fixtureVersion": "two-surface-image-performance-v1",
+            "fixtureManifest": provenance["fixtureManifest"],
+        }:
+            raise ValueError(f"{scenario} accepted sample metadata mismatch")
+        server_metrics = load_json(accepted_dir / "server-metrics.json")
+        if (
+            not isinstance(server_metrics, dict)
+            or server_metrics.get("runId") != samples[index]["runId"]
+            or server_metrics.get("buildSha") != provenance["serverBuild"]
+            or server_metrics.get("fixtureVersion")
+            != "two-surface-image-performance-v1"
+            or server_metrics.get("manifestId") != provenance["fixtureManifest"]
+        ):
+            raise ValueError(f"{scenario} accepted server metrics identity mismatch")
+        evidence.append({
+            "runId": samples[index]["runId"],
+            "sequencePosition": index + 1,
+            "attempt": raw_provenance["attempt"],
+            "traceDigest": raw_provenance["traceDigest"],
+            "metadataDigest": raw_provenance["metadataDigest"],
+            "serverMetricsDigest": raw_provenance["serverMetricsDigest"],
+            "sampleDigest": expected_sample_digest,
+            "extractorDigest": raw_provenance["extractorDigest"],
+        })
+    return samples, evidence
 
 
 def public_readme(public_screens: dict[str, dict[str, Any]]) -> str:
@@ -62,7 +164,7 @@ def public_readme(public_screens: dict[str, dict[str, Any]]) -> str:
     return "\n".join([
         "# 실제 화면 재진입 캐시 성능",
         "",
-        "`two-screen-cache-performance-v1` 계약으로 실기기 actual-screen 경로를 측정한 결과다.",
+        f"`{evaluator.CONTRACT_ID}` 계약으로 실기기 actual-screen 경로를 측정한 결과다.",
         "비교 기준은 cache bypass 대비 cache enabled이며, 동일한 Profile 실행 파일과 동일한 fixture 계약을 사용했다.",
         "",
         "| 시나리오 | cache bypass p50 | cache enabled p50 | p50 변화 | API origin 요청 | 이미지 origin 요청 |",
@@ -110,12 +212,14 @@ def seal(
     }
     public_screens: dict[str, dict[str, Any]] = {}
     for scenario in evaluator.SCENARIOS:
+        samples, sample_evidence = load_samples(valid_dir, scenario, provenance)
         aggregate = {
             "schemaVersion": 1,
             "screen": scenario,
             "sealed": True,
             "executionOrder": evaluator.EXECUTION_ORDER,
-            "samples": load_samples(valid_dir, scenario),
+            "samples": samples,
+            "sampleEvidence": sample_evidence,
         }
         evaluator.validate_private_aggregate(aggregate, scenario)
         write_json(
@@ -134,23 +238,7 @@ def seal(
     write_json(public_dir / "contract.json", evaluator.expected_contract())
     write_json(
         public_dir / "closeout.json",
-        {
-            "schemaVersion": 1,
-            "sealed": True,
-            "contractId": evaluator.CONTRACT_ID,
-            "verdict": "PASSED",
-            "screenVerdicts": {
-                "diet-reentry": "PASSED",
-                "my-page-reentry": "PASSED",
-            },
-            "requestEliminationVerified": True,
-            "latencyClaimBoundary": "observed-cohort-only",
-            "releaseCleanlinessPassed": True,
-            "regressionTestsPassed": True,
-            "privacyAuditPassed": True,
-            "publicationRequiresUserReview": True,
-            "appCommit": provenance["appCommit"],
-        },
+        evaluator.expected_closeout(provenance["appCommit"], passed=False),
     )
     (public_dir / "README.md").write_text(
         public_readme(public_screens),
@@ -168,16 +256,28 @@ def main() -> int:
     parser.add_argument("--server-build", required=True)
     parser.add_argument("--fixture-manifest", required=True)
     parser.add_argument("--profile-executable-digest", required=True)
+    parser.add_argument("--release-binary", type=Path, required=True)
+    parser.add_argument("--regression-receipt", type=Path, required=True)
     parser.add_argument("--device-model", required=True)
     parser.add_argument("--os-version", required=True)
     parser.add_argument("--source-attestation", required=True)
     args = parser.parse_args()
+    release_digest = evaluator.validate_release_binary(
+        args.release_binary,
+        args.app_commit,
+    )
+    regression_receipt_digest = evaluator.validate_regression_receipt(
+        args.regression_receipt,
+        args.app_commit,
+    )
     provenance = {
         "schemaVersion": 1,
         "appCommit": args.app_commit,
         "serverBuild": args.server_build,
         "fixtureManifest": args.fixture_manifest,
         "profileExecutableDigest": args.profile_executable_digest,
+        "releaseExecutableDigest": release_digest,
+        "regressionReceiptDigest": regression_receipt_digest,
         "buildConfiguration": "Profile",
         "cleanWorktreeVerified": True,
         "sameProfileExecutable": True,
