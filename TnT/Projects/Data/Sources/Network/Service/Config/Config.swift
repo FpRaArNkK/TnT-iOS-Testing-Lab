@@ -119,13 +119,21 @@ enum MeasurementCacheNamespacePolicy {
 enum ScreenCacheMeasurementPolicy {
     private static let variantKey: String = "TNT_SCREEN_CACHE_PERFORMANCE_VARIANT"
     private static let cacheBypassVariant: String = "cache-bypass"
+    static let measuredPhaseActiveKey: String =
+        "TNT_SCREEN_CACHE_PERFORMANCE_MEASURED_PHASE_ACTIVE"
 
-    static func shouldBypassCacheRead(environment: [String: String]) -> Bool {
+    static func shouldBypassCacheRead(
+        environment: [String: String],
+        measuredPhaseActive: Bool = UserDefaults.standard.bool(
+            forKey: measuredPhaseActiveKey
+        )
+    ) -> Bool {
         #if TNT_REAL_DEVICE_PERFORMANCE_MEASUREMENT
         guard PerformanceMeasurementContext.resolve(environment: environment) != nil else {
             return false
         }
-        return environment[variantKey] == cacheBypassVariant
+        return measuredPhaseActive
+            && environment[variantKey] == cacheBypassVariant
         #else
         return false
         #endif

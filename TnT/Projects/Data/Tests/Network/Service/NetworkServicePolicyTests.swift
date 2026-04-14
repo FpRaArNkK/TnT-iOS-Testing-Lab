@@ -328,18 +328,33 @@ final class NetworkServicePolicyTests: XCTestCase {
         )
         bypassEnvironment["TNT_SCREEN_CACHE_PERFORMANCE_VARIANT"] = "cache-bypass"
         XCTAssertTrue(
-            ScreenCacheMeasurementPolicy.shouldBypassCacheRead(environment: bypassEnvironment)
+            ScreenCacheMeasurementPolicy.shouldBypassCacheRead(
+                environment: bypassEnvironment,
+                measuredPhaseActive: true
+            )
+        )
+        XCTAssertFalse(
+            ScreenCacheMeasurementPolicy.shouldBypassCacheRead(
+                environment: bypassEnvironment,
+                measuredPhaseActive: false
+            )
         )
 
         bypassEnvironment["TNT_SCREEN_CACHE_PERFORMANCE_VARIANT"] = "cache-enabled"
         XCTAssertFalse(
-            ScreenCacheMeasurementPolicy.shouldBypassCacheRead(environment: bypassEnvironment)
+            ScreenCacheMeasurementPolicy.shouldBypassCacheRead(
+                environment: bypassEnvironment,
+                measuredPhaseActive: true
+            )
         )
 
         bypassEnvironment["TNT_SCREEN_CACHE_PERFORMANCE_VARIANT"] = "cache-bypass"
         bypassEnvironment.removeValue(forKey: "TNT_PERFORMANCE_MEASUREMENT_ITERATION_ID")
         XCTAssertFalse(
-            ScreenCacheMeasurementPolicy.shouldBypassCacheRead(environment: bypassEnvironment)
+            ScreenCacheMeasurementPolicy.shouldBypassCacheRead(
+                environment: bypassEnvironment,
+                measuredPhaseActive: true
+            )
         )
     }
     #endif

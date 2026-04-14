@@ -232,6 +232,7 @@ public struct AppFlowCoordinatorFeature {
             case .bootstrapSession:
                 return .run { send in
                     #if TNT_PERFORMANCE_VARIANTS
+                    ScreenUseCasePerformanceDomainBypassGate.reset()
                     do {
                         try await ImagePerformanceMeasurementRuntime.resetCachesIfRequested()
                     } catch {
