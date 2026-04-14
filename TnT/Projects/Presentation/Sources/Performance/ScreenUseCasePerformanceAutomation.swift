@@ -73,10 +73,13 @@ final class ScreenCacheAutomationController {
                 ScreenUseCasePerformanceSignpost.endDietHomeReentry(homeSignpostID)
                 self.homeSignpostID = nil
             }
-            ScreenUseCasePerformanceImageBypassGate.shared.activate()
-            detailSignpostID = ScreenUseCasePerformanceSignpost.beginDietDetailOpen()
             recordMarker(screen: .dietReentry, marker: "home_view_presented", phase: "home_reentry")
-            postAfterYield(name: .screenCachePerformanceOpenDietDetail, object: dietID)
+            beginMeasuredPhase(screen: .dietReentry, advanceByMs: 0) { [weak self] in
+                guard let self else { return }
+                ScreenUseCasePerformanceImageBypassGate.shared.activate()
+                detailSignpostID = ScreenUseCasePerformanceSignpost.beginDietDetailOpen()
+                postAfterYield(name: .screenCachePerformanceOpenDietDetail, object: dietID)
+            }
 
         case .beginMeasuredMyPageReentry:
             beginMeasuredPhase(screen: .myPageReentry) { [weak self] in
@@ -156,11 +159,12 @@ final class ScreenCacheAutomationController {
 
     private func beginMeasuredPhase(
         screen: ScreenUseCasePerformanceScreen,
+        advanceByMs: Int = 90_000,
         action: @escaping @MainActor () -> Void
     ) {
         Task { @MainActor in
             do {
-                try await ScreenCacheServerPhaseMarker.markMeasuredPhase()
+                try await ScreenCacheServerPhaseMarker.markMeasuredPhase(byMs: advanceByMs)
                 action()
             } catch {
                 var attributes: [String: String] =
@@ -183,6 +187,7 @@ enum ScreenCacheServerPhaseMarker {
     }
 
     static func markMeasuredPhase(
+        byMs: Int = 90_000,
         environment: [String: String] = ProcessInfo.processInfo.environment,
         session: URLSession = .shared
     ) async throws {
@@ -201,7 +206,7 @@ enum ScreenCacheServerPhaseMarker {
         var request: URLRequest = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try JSONEncoder().encode(RequestBody(runId: runID, byMs: 90_000))
+        request.httpBody = try JSONEncoder().encode(RequestBody(runId: runID, byMs: byMs))
 
         let (_, response): (Data, URLResponse) = try await session.data(for: request)
         guard let httpResponse: HTTPURLResponse = response as? HTTPURLResponse,

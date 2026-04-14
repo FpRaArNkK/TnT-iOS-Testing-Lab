@@ -36,7 +36,7 @@ SCENARIOS = {
             "GET /trainees/diets/:dietId",
         ],
         "imageResource": "trainee-diet-image",
-        "imageAfterAPIRoute": "GET /trainees/diets/:dietId",
+        "imageAfterBoundaryRoute": "POST /__scenario/clock/advance",
     },
     "my-page-reentry": {
         "primary": "ScreenCacheMyPageReentry",
@@ -330,9 +330,15 @@ def extract(
         if request.get("kind") == "image"
         and request.get("resource") == spec["imageResource"]
     ]
-    image_anchor_route = spec.get("imageAfterAPIRoute")
-    if image_anchor_route is not None and image_anchor_route in api_requests:
-        anchor_finished_at = api_requests[image_anchor_route].get("finishedAt", "")
+    image_boundary_route = spec.get("imageAfterBoundaryRoute")
+    image_boundary_requests = [
+        request
+        for request in revisit_requests
+        if request.get("kind") == "core"
+        and request.get("route") == image_boundary_route
+    ]
+    if image_boundary_route is not None and image_boundary_requests:
+        anchor_finished_at = image_boundary_requests[-1].get("finishedAt", "")
         image_requests = [
             request
             for request in image_requests
