@@ -36,6 +36,7 @@ SCENARIOS = {
             "GET /trainees/diets/:dietId",
         ],
         "imageResource": "trainee-diet-image",
+        "imageAfterAPIRoute": "GET /trainees/diets/:dietId",
     },
     "my-page-reentry": {
         "primary": "ScreenCacheMyPageReentry",
@@ -329,6 +330,14 @@ def extract(
         if request.get("kind") == "image"
         and request.get("resource") == spec["imageResource"]
     ]
+    image_anchor_route = spec.get("imageAfterAPIRoute")
+    if image_anchor_route is not None and image_anchor_route in api_requests:
+        anchor_finished_at = api_requests[image_anchor_route].get("finishedAt", "")
+        image_requests = [
+            request
+            for request in image_requests
+            if request.get("startedAt", "") >= anchor_finished_at
+        ]
 
     trace_identity_matched = (
         primary is not None
