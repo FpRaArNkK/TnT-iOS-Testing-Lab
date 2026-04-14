@@ -363,6 +363,7 @@ struct ScreenUseCasePerformanceAutomationState: Sendable {
         case .myPageContentReady:
             myPageGate.contentReady = true
         case .myPageImageTerminal(let succeeded):
+            guard myPageGate.contentReady else { break }
             myPageGate.imageTerminal = true
             myPageGate.imageSucceeded = succeeded
         case .dietAppeared:
