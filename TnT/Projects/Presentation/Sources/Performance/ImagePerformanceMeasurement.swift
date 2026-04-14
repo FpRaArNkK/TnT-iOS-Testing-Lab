@@ -24,8 +24,7 @@ enum ImagePerformanceScreen: String, CaseIterable, Sendable {
 }
 
 enum ImagePerformanceVariant: String, Sendable {
-    case historicalBaseline = "historical-baseline"
-    case existingCandidate = "existing-candidate"
+    case historicalBaseline = "historical-baseline", existingCandidate = "existing-candidate"
     case currentBaseline = "current-baseline"
     case newCandidate = "new-candidate"
 }
@@ -135,7 +134,8 @@ enum ImagePerformanceMeasurementRuntime {
     static let configuration: ImagePerformanceRuntimeConfiguration = .init()
 
     static func resetCachesIfRequested() async throws {
-        guard configuration.isEnabled, configuration.shouldResetImageCaches else { return }
+        guard (configuration.isEnabled && configuration.shouldResetImageCaches)
+            || ScreenCacheMeasurementRuntime.configuration.shouldResetImageCaches else { return }
         try await RemoteImagePipeline.shared.resetForPerformanceMeasurement()
     }
 

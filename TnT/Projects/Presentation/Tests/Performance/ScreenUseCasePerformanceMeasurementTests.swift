@@ -28,6 +28,7 @@ final class ScreenUseCasePerformanceMeasurementTests: XCTestCase {
         XCTAssertEqual(sut.variant, .cacheBypass)
         XCTAssertEqual(sut.dietID, 101)
         XCTAssertTrue(sut.shouldAutomate)
+        XCTAssertTrue(sut.shouldResetImageCaches)
         XCTAssertTrue(sut.shouldBypassCacheRead)
         XCTAssertEqual(
             Calendar.current.dateComponents(
@@ -51,6 +52,29 @@ final class ScreenUseCasePerformanceMeasurementTests: XCTestCase {
 
         XCTAssertFalse(sut.isEnabled)
         XCTAssertFalse(sut.shouldAutomate)
+    }
+
+    func test_screenCacheArguments_doNotEnableLegacyImageBaselineViewPath() {
+        let arguments: [String] = [
+            "TnTApp",
+            "-TNTScreenCachePerformanceScreen", "my-page-reentry",
+            "-TNTScreenCachePerformanceVariant", "cache-bypass",
+            "-TNTScreenCachePerformanceDate", "2026-04-07",
+            "-TNTAutomateScreenCachePerformance"
+        ]
+
+        let screenConfiguration: ScreenUseCasePerformanceConfiguration = .init(
+            arguments: arguments,
+            environment: [:]
+        )
+        let imageConfiguration: ImagePerformanceRuntimeConfiguration = .init(
+            arguments: arguments,
+            environment: [:]
+        )
+
+        XCTAssertTrue(screenConfiguration.shouldResetImageCaches)
+        XCTAssertFalse(imageConfiguration.isEnabled)
+        XCTAssertFalse(imageConfiguration.usesTraineeCurrentBaseline)
     }
 
     func test_dietAutomation_runsPrimeBarrierThenMeasuredJourney() {
@@ -102,12 +126,8 @@ final class ScreenUseCasePerformanceMeasurementTests: XCTestCase {
         XCTAssertEqual(sut.consume(.homeContentReady(dietIDs: [])), [])
         XCTAssertEqual(sut.consume(.homeActiveDatesReady), [.selectMyPageBarrier])
         XCTAssertEqual(sut.consume(.myPageAppeared), [])
-        XCTAssertEqual(sut.consume(.myPageImageTerminal(succeeded: false)), [])
-        XCTAssertEqual(sut.consume(.myPageContentReady), [])
-        XCTAssertEqual(
-            sut.consume(.myPageImageTerminal(succeeded: true)),
-            [.selectHomeBarrier]
-        )
+        XCTAssertEqual(sut.consume(.myPageImageTerminal(succeeded: true)), [])
+        XCTAssertEqual(sut.consume(.myPageContentReady), [.selectHomeBarrier])
         XCTAssertEqual(sut.consume(.homeAppeared), [])
         XCTAssertEqual(sut.consume(.homeActiveDatesReady), [])
         XCTAssertEqual(
@@ -115,11 +135,28 @@ final class ScreenUseCasePerformanceMeasurementTests: XCTestCase {
             [.beginMeasuredMyPageReentry]
         )
         XCTAssertEqual(sut.consume(.myPageAppeared), [])
+        XCTAssertEqual(sut.consume(.myPageImageTerminal(succeeded: true)), [])
+        XCTAssertEqual(
+            sut.consume(.myPageContentReady),
+            [.completeMyPage(imageSucceeded: true)]
+        )
+    }
+
+    func test_myPageAutomation_ignoresPlaceholderFailureBeforeContentReady() {
+        var sut: ScreenUseCasePerformanceAutomationState = .init(
+            screen: .myPageReentry,
+            dietID: nil
+        )
+
+        XCTAssertEqual(sut.consume(.homeAppeared), [])
+        XCTAssertEqual(sut.consume(.homeContentReady(dietIDs: [])), [])
+        XCTAssertEqual(sut.consume(.homeActiveDatesReady), [.selectMyPageBarrier])
+        XCTAssertEqual(sut.consume(.myPageAppeared), [])
         XCTAssertEqual(sut.consume(.myPageImageTerminal(succeeded: false)), [])
         XCTAssertEqual(sut.consume(.myPageContentReady), [])
         XCTAssertEqual(
             sut.consume(.myPageImageTerminal(succeeded: true)),
-            [.completeMyPage(imageSucceeded: true)]
+            [.selectHomeBarrier]
         )
     }
 }

@@ -48,6 +48,10 @@ struct ScreenUseCasePerformanceConfiguration: Equatable, Sendable {
         isEnabled && variant == .cacheBypass
     }
 
+    var shouldResetImageCaches: Bool {
+        isEnabled && shouldAutomate
+    }
+
     init(
         arguments: [String] = ProcessInfo.processInfo.arguments,
         environment: [String: String] = ProcessInfo.processInfo.environment
@@ -158,6 +162,22 @@ enum ScreenCacheMeasurementRuntime {
             }
         }
         return attributes
+    }
+}
+
+enum ScreenUseCasePerformanceDomainBypassGate {
+    private static let measuredPhaseActiveKey: String =
+        "TNT_SCREEN_CACHE_PERFORMANCE_MEASURED_PHASE_ACTIVE"
+
+    static func reset() {
+        UserDefaults.standard.set(false, forKey: measuredPhaseActiveKey)
+    }
+
+    static func activateIfNeeded() {
+        UserDefaults.standard.set(
+            ScreenCacheMeasurementRuntime.configuration.shouldBypassCacheRead,
+            forKey: measuredPhaseActiveKey
+        )
     }
 }
 
@@ -363,7 +383,7 @@ struct ScreenUseCasePerformanceAutomationState: Sendable {
         case .myPageContentReady:
             myPageGate.contentReady = true
         case .myPageImageTerminal(let succeeded):
-            guard myPageGate.contentReady else { break }
+            guard succeeded || myPageGate.contentReady else { return }
             myPageGate.imageTerminal = true
             myPageGate.imageSucceeded = succeeded
         case .dietAppeared:

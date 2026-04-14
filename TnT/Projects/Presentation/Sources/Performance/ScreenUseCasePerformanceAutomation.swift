@@ -30,6 +30,7 @@ final class ScreenCacheAutomationController {
             return
         }
         state = .init(screen: screen, dietID: configuration.dietID)
+        ScreenUseCasePerformanceDomainBypassGate.reset()
         ScreenUseCasePerformanceImageBypassGate.shared.reset()
         PerformanceMetricLog.emit(
             kind: "screen_cache",
@@ -165,6 +166,7 @@ final class ScreenCacheAutomationController {
         Task { @MainActor in
             do {
                 try await ScreenCacheServerPhaseMarker.markMeasuredPhase(byMs: advanceByMs)
+                ScreenUseCasePerformanceDomainBypassGate.activateIfNeeded()
                 action()
             } catch {
                 var attributes: [String: String] =
