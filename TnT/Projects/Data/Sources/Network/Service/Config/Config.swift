@@ -117,9 +117,10 @@ enum MeasurementCacheNamespacePolicy {
 }
 
 enum ScreenCacheMeasurementPolicy {
+    #if TNT_REAL_DEVICE_PERFORMANCE_MEASUREMENT
     private static let variantKey: String = "TNT_SCREEN_CACHE_PERFORMANCE_VARIANT"
     private static let cacheBypassVariant: String = "cache-bypass"
-    static let measuredPhaseActiveKey: String =
+    private static let measuredPhaseActiveKey: String =
         "TNT_SCREEN_CACHE_PERFORMANCE_MEASURED_PHASE_ACTIVE"
 
     static func shouldBypassCacheRead(
@@ -128,16 +129,20 @@ enum ScreenCacheMeasurementPolicy {
             forKey: measuredPhaseActiveKey
         )
     ) -> Bool {
-        #if TNT_REAL_DEVICE_PERFORMANCE_MEASUREMENT
         guard PerformanceMeasurementContext.resolve(environment: environment) != nil else {
             return false
         }
         return measuredPhaseActive
             && environment[variantKey] == cacheBypassVariant
-        #else
-        return false
-        #endif
     }
+    #else
+    static func shouldBypassCacheRead(
+        environment: [String: String],
+        measuredPhaseActive: Bool = false
+    ) -> Bool {
+        return false
+    }
+    #endif
 }
 
 /// Network 모듈에서 사용되는 환경 변수(Config)들을 관리하는 구조체
