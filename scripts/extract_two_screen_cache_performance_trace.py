@@ -53,44 +53,60 @@ SCENARIOS = {
 
 
 def export_signposts(trace: Path, run_number: int) -> bytes:
-    xpath = (
-        f'/trace-toc/run[@number="{run_number}"]/data/'
-        'table[@schema="os-signpost"][@category="PointsOfInterest"]'
-    )
-    command = [
-        "xcrun",
-        "xctrace",
-        "export",
-        "--input",
-        str(trace),
-        "--xpath",
-        xpath,
+    xpaths = [
+        (
+            f'/trace-toc/run[@number="{run_number}"]/data/'
+            'table[@schema="os-signpost"][@target-pid="SINGLE"]'
+        ),
+        (
+            f'/trace-toc/run[@number="{run_number}"]/data/'
+            'table[@schema="os-signpost"][@category="PointsOfInterest"]'
+        ),
     ]
     errors: list[str] = []
-    for attempt in range(1, 4):
-        with tempfile.TemporaryDirectory(prefix=f"tnt-screen-cache-xctrace-{attempt}-") as directory:
-            environment = os.environ.copy()
-            environment.update({
-                "TMPDIR": directory,
-                "XDG_CACHE_HOME": directory,
-                "XDG_STATE_HOME": directory,
-            })
-            try:
-                result = subprocess.run(
-                    command,
-                    cwd=directory,
-                    env=environment,
-                    capture_output=True,
-                    timeout=120,
-                )
-            except subprocess.TimeoutExpired:
-                errors.append(f"attempt {attempt} timed out")
-                continue
-        if result.returncode == 0 and result.stdout.strip():
-            return result.stdout
-        errors.append(result.stderr.decode("utf-8", errors="replace").strip())
-        if attempt < 3:
-            time.sleep(2)
+    successful_exports: list[bytes] = []
+    for xpath in xpaths:
+        command = [
+            "xcrun",
+            "xctrace",
+            "export",
+            "--input",
+            str(trace),
+            "--xpath",
+            xpath,
+        ]
+        for attempt in range(1, 4):
+            with tempfile.TemporaryDirectory(prefix=f"tnt-screen-cache-xctrace-{attempt}-") as directory:
+                environment = os.environ.copy()
+                environment.update({
+                    "TMPDIR": directory,
+                    "XDG_CACHE_HOME": directory,
+                    "XDG_STATE_HOME": directory,
+                })
+                try:
+                    result = subprocess.run(
+                        command,
+                        cwd=directory,
+                        env=environment,
+                        capture_output=True,
+                        timeout=120,
+                    )
+                except subprocess.TimeoutExpired:
+                    errors.append(f"{xpath}: attempt {attempt} timed out")
+                    continue
+            if result.returncode == 0 and result.stdout.strip():
+                successful_exports.append(result.stdout)
+                if relevant_rows(result.stdout):
+                    return result.stdout
+                break
+            errors.append(
+                f"{xpath}: "
+                + result.stderr.decode("utf-8", errors="replace").strip()
+            )
+            if attempt < 3:
+                time.sleep(2)
+    if successful_exports:
+        return successful_exports[0]
     raise RuntimeError("xctrace signpost export failed: " + " | ".join(errors))
 
 
@@ -290,8 +306,11 @@ def extract(
             continue
         cache_key = message_field(message, "cache_key")
         if cache_key in repository_by_key:
+            outcome = message_field(message, "outcome") or "missing"
+            if outcome == "network_refresh":
+                continue
             repository_by_key[cache_key].append(
-                (timestamp, message_field(message, "outcome") or "missing")
+                (timestamp, outcome)
             )
     repository_outcomes = [
         "miss" if repository_by_key[key][0][1] == "bypass" else "fresh_hit"
