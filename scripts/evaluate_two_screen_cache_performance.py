@@ -1118,12 +1118,12 @@ def validate_regression_receipt(path: Path, expected_commit: str) -> str:
             valid = (
                 invokes_tuist
                 and "test" in tokens
-                and "Presentation" in tokens
+                and "PresentationPerformanceTests" in tokens
                 and contains_flag(tokens, "--configuration", "Profile")
                 and contains_flag(
                     tokens,
                     "--test-targets",
-                    "PresentationTests/ScreenUseCasePerformanceMeasurementTests",
+                    "PresentationPerformanceTests/ScreenUseCasePerformanceMeasurementTests",
                 )
             )
         elif name == "python-tooling-tests":

@@ -114,9 +114,9 @@ def make_ios_executable_fixture() -> bytes:
 def regression_command(name: str) -> str:
     return {
         "presentation-profile-tests": (
-            "mise exec -- tuist test Presentation --path TnT "
+            "mise exec -- tuist test PresentationPerformanceTests --path TnT "
             "--configuration Profile --test-targets "
-            "PresentationTests/ScreenUseCasePerformanceMeasurementTests"
+            "PresentationPerformanceTests/ScreenUseCasePerformanceMeasurementTests"
         ),
         "python-tooling-tests": (
             "PYTHONPATH=scripts python3 -m unittest "
