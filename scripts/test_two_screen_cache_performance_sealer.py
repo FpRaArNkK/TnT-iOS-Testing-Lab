@@ -237,6 +237,10 @@ class SealTwoScreenCachePerformanceTests(unittest.TestCase):
             provenance["releaseExecutableDigest"] = evaluator.sha256_file(release)
             provenance["regressionReceiptDigest"] = evaluator.sha256_file(receipt)
             sealer.seal(valid, invalid, public, evidence, provenance)
+            self.assertIn(
+                "공개 closeout은 사용자 검토 전까지 PENDING",
+                (public / "README.md").read_text(encoding="utf-8"),
+            )
 
             result = subprocess.run(
                 [

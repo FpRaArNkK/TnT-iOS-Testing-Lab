@@ -166,6 +166,7 @@ def public_readme(public_screens: dict[str, dict[str, Any]]) -> str:
         "",
         f"`{evaluator.CONTRACT_ID}` 계약으로 실기기 actual-screen 경로를 측정한 결과다.",
         "비교 기준은 cache bypass 대비 cache enabled이며, 동일한 Profile 실행 파일과 동일한 fixture 계약을 사용했다.",
+        "evaluator 증거 검증은 통과했으며, 공개 closeout은 사용자 검토 전까지 PENDING으로 유지한다.",
         "",
         "| 시나리오 | cache bypass p50 | cache enabled p50 | p50 변화 | API origin 요청 | 이미지 origin 요청 |",
         "| --- | ---: | ---: | ---: | ---: | ---: |",
