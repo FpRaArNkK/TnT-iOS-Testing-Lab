@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import subprocess
 import unittest
 import xml.etree.ElementTree as ET
+from pathlib import Path
+from unittest.mock import patch
 
 import extract_two_screen_cache_performance_trace as extractor
 
@@ -130,6 +133,77 @@ def my_page_rows(run_id: str, variant: str) -> list[dict[str, str | int]]:
 
 
 class ExtractTwoScreenCachePerformanceTraceTests(unittest.TestCase):
+    def test_export_prefers_target_process_signpost_table(self) -> None:
+        payload = signpost_xml([
+            row(
+                1_000,
+                "ScreenCacheMyPageReentry",
+                "begin",
+                "screen=my-page-reentry",
+                "my-page",
+            ),
+        ])
+        success = subprocess.CompletedProcess(
+            args=["xcrun", "xctrace"],
+            returncode=0,
+            stdout=payload,
+            stderr=b"",
+        )
+
+        with patch.object(extractor.subprocess, "run", return_value=success) as run:
+            result = extractor.export_signposts(Path("/tmp/fixture.trace"), 1)
+
+        self.assertEqual(result, payload)
+        self.assertEqual(run.call_count, 1)
+        self.assertIn(
+            'table[@schema="os-signpost"][@target-pid="SINGLE"]',
+            run.call_args.args[0][-1],
+        )
+
+    def test_export_falls_back_to_points_of_interest_table(self) -> None:
+        unrelated = signpost_xml([{
+            "time": 1_000,
+            "subsystem": "com.apple.UIKit",
+            "category": extractor.CATEGORY,
+            "name": "Unrelated",
+            "identifier": "",
+            "event-type": "event",
+            "message": "",
+        }])
+        relevant = signpost_xml([
+            row(
+                2_000,
+                "ScreenCacheMyPageReentry",
+                "begin",
+                "screen=my-page-reentry",
+                "my-page",
+            ),
+        ])
+        results = [
+            subprocess.CompletedProcess(
+                args=["xcrun", "xctrace"],
+                returncode=0,
+                stdout=unrelated,
+                stderr=b"",
+            ),
+            subprocess.CompletedProcess(
+                args=["xcrun", "xctrace"],
+                returncode=0,
+                stdout=relevant,
+                stderr=b"",
+            ),
+        ]
+
+        with patch.object(extractor.subprocess, "run", side_effect=results) as run:
+            result = extractor.export_signposts(Path("/tmp/fixture.trace"), 1)
+
+        self.assertEqual(result, relevant)
+        self.assertEqual(run.call_count, 2)
+        self.assertIn(
+            'table[@schema="os-signpost"][@category="PointsOfInterest"]',
+            run.call_args.args[0][-1],
+        )
+
     def test_extracts_valid_diet_bypass_sample(self) -> None:
         run_id = "diet-bypass-01"
         manifest = "sha256:" + "b" * 64
@@ -169,6 +243,15 @@ class ExtractTwoScreenCachePerformanceTraceTests(unittest.TestCase):
                 (
                     f"repository=TraineeRepository cache_key={cache_key} "
                     f"outcome=bypass run_id={run_id}"
+                ),
+            ))
+            rows.append(row(
+                3_000 + index,
+                "RepositoryCacheOutcome",
+                "event",
+                (
+                    f"repository=TraineeRepository cache_key={cache_key} "
+                    f"outcome=network_refresh run_id={run_id}"
                 ),
             ))
         rows.append(row(
