@@ -339,15 +339,16 @@ def extract(
         and message_field(message, "event")
         in {"image.request.success", "image.cache.hit"}
     ]
-    matching_image_events = [
-        (timestamp, message)
-        for timestamp, message in terminal_image_events
-        if message_field(message, "event") == expected_image_event
-        and message_field(message, "source") == expected_image_source
-    ]
+    terminal_image_event = (
+        terminal_image_events[-1]
+        if terminal_image_events
+        else None
+    )
     image_timestamp = (
-        matching_image_events[0][0]
-        if len(terminal_image_events) == 1 and len(matching_image_events) == 1
+        terminal_image_event[0]
+        if terminal_image_event is not None
+        and message_field(terminal_image_event[1], "event") == expected_image_event
+        and message_field(terminal_image_event[1], "source") == expected_image_source
         else None
     )
 
