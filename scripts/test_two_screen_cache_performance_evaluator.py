@@ -433,6 +433,36 @@ class TwoScreenCachePerformanceEvaluatorTests(unittest.TestCase):
         write_json(path, value)
         self.assert_fails("apiRoutes must be empty")
 
+    def test_bypass_api_route_order_is_not_semantic(self) -> None:
+        sample = make_sample("diet-reentry", "cache-bypass", 0)
+        sample["apiRoutes"] = list(reversed(sample["apiRoutes"]))
+
+        evaluator.validate_sample(
+            sample,
+            "diet-reentry",
+            "cache-bypass",
+            0,
+        )
+
+    def test_bypass_api_route_multiplicity_still_fails(self) -> None:
+        sample = make_sample("diet-reentry", "cache-bypass", 0)
+        sample["apiRoutes"] = [
+            sample["apiRoutes"][0],
+            sample["apiRoutes"][0],
+            sample["apiRoutes"][2],
+        ]
+
+        with self.assertRaisesRegex(
+            evaluator.EvaluationError,
+            "bypass route contract",
+        ):
+            evaluator.validate_sample(
+                sample,
+                "diet-reentry",
+                "cache-bypass",
+                0,
+            )
+
     def test_missing_view_presented_marker_fails(self) -> None:
         path = self.fixture.private / "my-page-reentry-aggregate-private.json"
         value = json.loads(path.read_text(encoding="utf-8"))

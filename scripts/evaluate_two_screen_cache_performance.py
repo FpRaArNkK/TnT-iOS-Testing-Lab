@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 import hashlib
 import json
 import math
@@ -439,7 +440,9 @@ def validate_sample(
         require_number(span_value, f"{location}.spansMs.{span_name}", positive=True)
 
     if expected_variant == "cache-bypass":
-        if value["apiRoutes"] != scenario_spec["bypassAPIRoutes"]:
+        if Counter(value["apiRoutes"]) != Counter(
+            scenario_spec["bypassAPIRoutes"]
+        ):
             fail(f"{location}.apiRoutes does not match the bypass route contract")
         if require_integer(
             value["imageOriginCount"],
