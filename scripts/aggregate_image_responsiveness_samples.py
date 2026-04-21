@@ -24,6 +24,22 @@ RESPONSIVENESS_METRICS_BY_SCREEN = {
         "image_materialization_total_ms",
     ),
 }
+SEMANTIC_METRICS_BY_SCREEN = {
+    "trainer-home": (
+        "action_to_image_success_terminal_ms",
+        "action_to_view_presented_ms",
+        "trainer_domain_action_to_ready_ms",
+        "trainer_domain_action_to_view_presented_ms",
+        "origin_response_bytes",
+        "trainer_domain_api_origin_request_count",
+        "trainer_domain_api_response_bytes",
+    ),
+    "trainee-home": (
+        "action_to_image_success_terminal_ms",
+        "action_to_view_presented_ms",
+        "origin_response_bytes",
+    ),
+}
 SAMPLE_DIRECTORY = re.compile(r"^([A-D])-(\d{2})$")
 COHORT_ID = re.compile(
     r"^(trainer-home|trainee-home)-responsiveness-(pilot|formal)-\d{8}-\d{6}$"
@@ -31,7 +47,7 @@ COHORT_ID = re.compile(
 SOURCE_IDENTITY_FIELDS = (
     "appCommit",
     "serverBuild",
-    "fixtureManifest",
+    "fixtureDatasetSha256",
     "profileExecutableDigest",
     "buildConfiguration",
     "deviceModel",
@@ -40,10 +56,12 @@ SOURCE_IDENTITY_FIELDS = (
 )
 
 
-def validate_metrics(sample, screen):
+def validate_metrics(sample, screen, require_semantic_metrics=False):
     metrics = RESPONSIVENESS_METRICS_BY_SCREEN.get(screen)
     if metrics is None:
         return [f"unsupported metric screen: {screen}"]
+    if require_semantic_metrics:
+        metrics += SEMANTIC_METRICS_BY_SCREEN[screen]
     errors = []
     for metric in metrics:
         value = sample.get(metric)
@@ -113,22 +131,29 @@ def aggregate(
         )
 
     if strict_identity and expected_label_variants:
-        allowed_mappings = (
-            [{"A": "historical-baseline", "B": "existing-candidate"}]
-            if expected_screen == "trainer-home"
-            else [
+        allowed_mappings = [
+            {"A": "cache-bypass", "B": "cache-enabled"},
+        ]
+        if expected_screen == "trainer-home":
+            allowed_mappings.append({
+                "A": "historical-baseline",
+                "B": "existing-candidate",
+            })
+        else:
+            allowed_mappings.extend([
                 {"C": "current-baseline"},
                 {"C": "current-baseline", "D": "new-candidate"},
-            ]
-        )
+            ])
         if expected_label_variants not in allowed_mappings:
             identity_errors.append(
                 "label/variant mapping does not match the frozen screen contract"
             )
         canonical_labels = (
             ("A", "B")
-            if expected_screen == "trainer-home"
-            else (("C", "D") if "D" in expected_label_variants else ("C",))
+            if set(expected_label_variants) == {"A", "B"}
+            else ("C", "D")
+            if "D" in expected_label_variants
+            else ("C",)
         )
         if tuple(expected_label_variants) != canonical_labels:
             identity_errors.append(
@@ -265,7 +290,15 @@ def aggregate(
                         f"missing private provenance: {path.parent.name}"
                     )
         if sample.get("valid") is True:
-            metric_errors = validate_metrics(sample, sample.get("screen"))
+            require_semantic_metrics = expected_label_variants == {
+                "A": "cache-bypass",
+                "B": "cache-enabled",
+            } and sample.get("cache_state") == "same-session-warm"
+            metric_errors = validate_metrics(
+                sample,
+                sample.get("screen"),
+                require_semantic_metrics,
+            )
             if metric_errors:
                 identity_errors.extend(
                     f"{path.relative_to(base_dir)}: {error}"
@@ -291,6 +324,11 @@ def aggregate(
     groups = []
     for (variant, cache_state), members in sorted(grouped.items()):
         metrics = RESPONSIVENESS_METRICS_BY_SCREEN[members[0]["screen"]]
+        if expected_label_variants == {
+            "A": "cache-bypass",
+            "B": "cache-enabled",
+        } and cache_state == "same-session-warm":
+            metrics += SEMANTIC_METRICS_BY_SCREEN[members[0]["screen"]]
         groups.append({
             "variant": variant,
             "cache_state": cache_state,
@@ -386,6 +424,13 @@ def frozen_execution_sequence(
     if expected_per_group == 6:
         pattern = "ABBABAABABBA"
         return tuple(baseline if token == "A" else candidate for token in pattern)
+    if expected_per_group in {10, 15}:
+        pattern = "ABBABAABABBAABABBABAABBABAABAB"
+        length = expected_per_group * 2
+        return tuple(
+            baseline if token == "A" else candidate
+            for token in pattern[:length]
+        )
     return ()
 
 

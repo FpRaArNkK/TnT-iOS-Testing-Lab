@@ -14,6 +14,27 @@ from pathlib import Path
 
 SUBSYSTEM = "com.parkminseo.TnTTestingLab"
 CATEGORY = "PointsOfInterest"
+SEMANTIC_SCENARIOS = {
+    "trainer-home": {
+        "trainer-home-domain": (
+            "action_begin",
+            "domain_ready",
+            "view_presented",
+        ),
+        "trainer-home-profile-image": (
+            "action_begin",
+            "image_success_terminal",
+            "view_presented",
+        ),
+    },
+    "trainee-home": {
+        "trainee-home-diet-image": (
+            "action_begin",
+            "image_success_terminal",
+            "view_presented",
+        ),
+    },
+}
 
 
 def export_schema(trace: Path, run_number: int, schema: str) -> bytes:
@@ -282,6 +303,9 @@ def extract(
         if values.get("name") == "ImageResponsivenessAutomationCompleted"
         and values.get("event-type", "").lower() == "event"
         and inside_selected_window(ns_value(raw, "time"))
+        and message_field(values.get("message", ""), "screen") == screen
+        and message_field(values.get("message", ""), "variant") == metadata["variant"]
+        and message_field(values.get("message", ""), "run_id") == metadata["runId"]
     ]
 
     terminal_message = terminal_rows[-1][0].get("message", "") if terminal_rows else ""
@@ -290,10 +314,192 @@ def extract(
     terminal_screen = message_field(terminal_message, "screen")
     terminal_variant = message_field(terminal_message, "variant")
     terminal_run_id = message_field(terminal_message, "run_id")
+    completion_timestamp = (
+        ns_value(completion_rows[0][1], "time")
+        if len(completion_rows) == 1
+        else None
+    )
+    measured_window_start = (
+        scenario_intervals[selected_ordinal - 2][1]
+        if selected_ordinal > 1
+        and selected_ordinal - 2 < len(scenario_intervals)
+        else scenario[0] if scenario else 0
+    )
+    measured_window_end = (
+        completion_timestamp
+        if completion_timestamp is not None
+        else next_scenario_start
+        if next_scenario_start is not None
+        else scenario[1] if scenario else measured_window_start
+    )
     trace_thermal_states = [
         message_field(values.get("message", ""), "thermal")
         for values, _ in terminal_rows + completion_rows
     ]
+
+    require_semantic_markers = bool(
+        metadata.get("requireSemanticMarkers", selected_ordinal == 2)
+    )
+    semantic_scenarios = {}
+    semantic_reasons = []
+    if require_semantic_markers:
+        for semantic_scenario, required_markers in SEMANTIC_SCENARIOS[screen].items():
+            marker_timestamps = {marker: [] for marker in required_markers}
+            for values, raw in relevant:
+                if (
+                    values.get("name") != "PerformanceSemanticMarker"
+                    or values.get("event-type", "").lower() != "event"
+                ):
+                    continue
+                timestamp_ns = ns_value(raw, "time")
+                message = values.get("message", "")
+                marker = message_field(message, "marker")
+                if (
+                    timestamp_ns is not None
+                    and measured_window_start <= timestamp_ns <= measured_window_end
+                    and message_field(message, "scenario") == semantic_scenario
+                    and message_field(message, "variant") == metadata["variant"]
+                    and message_field(message, "run_id") == metadata["runId"]
+                    and marker in marker_timestamps
+                ):
+                    marker_timestamps[marker].append(timestamp_ns)
+
+            marker_counts = {
+                marker: len(timestamps)
+                for marker, timestamps in marker_timestamps.items()
+            }
+            counts_valid = all(count == 1 for count in marker_counts.values())
+            action_timestamp = (
+                marker_timestamps["action_begin"][0]
+                if marker_counts.get("action_begin") == 1
+                else None
+            )
+            terminal_marker = (
+                "domain_ready"
+                if "domain_ready" in marker_timestamps
+                else "image_success_terminal"
+            )
+            terminal_timestamp = (
+                marker_timestamps[terminal_marker][0]
+                if marker_counts.get(terminal_marker) == 1
+                else None
+            )
+            view_timestamp = (
+                marker_timestamps["view_presented"][0]
+                if marker_counts.get("view_presented") == 1
+                else None
+            )
+            ordering_valid = (
+                counts_valid
+                and action_timestamp is not None
+                and terminal_timestamp is not None
+                and view_timestamp is not None
+                and action_timestamp <= terminal_timestamp <= view_timestamp
+                and (
+                    completion_timestamp is None
+                    or view_timestamp <= completion_timestamp
+                )
+            )
+            if not counts_valid:
+                semantic_reasons.append(
+                    f"semantic marker counts are invalid for {semantic_scenario}"
+                )
+            elif not ordering_valid:
+                semantic_reasons.append(
+                    f"semantic marker ordering is invalid for {semantic_scenario}"
+                )
+            semantic_scenarios[semantic_scenario] = {
+                "marker_counts": marker_counts,
+                "ordering_valid": ordering_valid,
+                "action_to_terminal_ms": (
+                    (terminal_timestamp - action_timestamp) / 1_000_000
+                    if action_timestamp is not None and terminal_timestamp is not None
+                    else None
+                ),
+                "action_to_view_presented_ms": (
+                    (view_timestamp - action_timestamp) / 1_000_000
+                    if action_timestamp is not None and view_timestamp is not None
+                    else None
+                ),
+            }
+
+    cache_runtime_variant = metadata["variant"] in {
+        "cache-bypass",
+        "cache-enabled",
+    }
+    measured_cache_contract_required = (
+        cache_runtime_variant and selected_ordinal == 2
+    )
+    expected_image_event = (
+        "image.request.success"
+        if metadata["variant"] == "cache-bypass"
+        else "image.cache.hit"
+    )
+    expected_image_source = (
+        "network"
+        if metadata["variant"] == "cache-bypass"
+        else "memory"
+    )
+    measured_image_outcomes = []
+    for values, raw in relevant:
+        timestamp_ns = ns_value(raw, "time")
+        message = values.get("message", "")
+        if (
+            values.get("name") == "RemoteImageCacheOutcome"
+            and values.get("event-type", "").lower() == "event"
+            and timestamp_ns is not None
+            and measured_window_start <= timestamp_ns <= measured_window_end
+            and message_field(message, "run_id") == metadata["runId"]
+            and message_field(message, "event")
+            in {"image.request.success", "image.cache.hit"}
+        ):
+            measured_image_outcomes.append({
+                "event": message_field(message, "event"),
+                "source": message_field(message, "source"),
+            })
+    image_cache_outcomes_valid = (
+        not measured_cache_contract_required
+        or (
+            len(measured_image_outcomes) == expected_images
+            and all(
+                outcome == {
+                    "event": expected_image_event,
+                    "source": expected_image_source,
+                }
+                for outcome in measured_image_outcomes
+            )
+        )
+    )
+
+    trainer_domain_repository_outcomes = []
+    if screen == "trainer-home":
+        for values, raw in relevant:
+            timestamp_ns = ns_value(raw, "time")
+            message = values.get("message", "")
+            outcome = message_field(message, "outcome")
+            if (
+                values.get("name") == "RepositoryCacheOutcome"
+                and values.get("event-type", "").lower() == "event"
+                and timestamp_ns is not None
+                and measured_window_start <= timestamp_ns <= measured_window_end
+                and message_field(message, "run_id") == metadata["runId"]
+                and message_field(message, "repository") == "TrainerRepository"
+                and message_field(message, "cache_key")
+                == "trainer.date_session_list"
+                and outcome != "network_refresh"
+            ):
+                trainer_domain_repository_outcomes.append(outcome)
+    expected_trainer_domain_outcome = (
+        "bypass"
+        if metadata["variant"] == "cache-bypass"
+        else "fresh_hit"
+    )
+    trainer_domain_cache_outcome_valid = (
+        not measured_cache_contract_required
+        or screen != "trainer-home"
+        or trainer_domain_repository_outcomes
+        == [expected_trainer_domain_outcome]
+    )
 
     scenario_ms = (scenario[1] - scenario[0]) / 1_000_000 if scenario else None
     scroll_durations_ms = [(end - start) / 1_000_000 for start, end, _ in scroll_intervals]
@@ -374,6 +580,12 @@ def extract(
         )
     if require_automation_completion and expected_scroll_intervals > 0 and not completion_rows:
         reasons.append("missing responsiveness automation completion event")
+    elif require_automation_completion and expected_scroll_intervals > 0 and len(completion_rows) != 1:
+        reasons.append(
+            "responsiveness automation completion event count is "
+            f"{len(completion_rows)}, expected 1"
+        )
+    reasons.extend(semantic_reasons)
     allowed_thermal_states = {"nominal", "fair"}
     if not thermal_states:
         reasons.append("thermal evidence is missing")
@@ -384,6 +596,7 @@ def extract(
 
     image_requests = []
     selected_image_requests = []
+    trainer_domain_api_requests = []
     if server_metrics is not None:
         if server_metrics.get("runId") != metadata["runId"]:
             reasons.append("server run identity mismatch")
@@ -399,6 +612,18 @@ def extract(
             for request in requests
             if request.get("kind") == "image"
             and request.get("resource") == target_image_resource
+        ]
+        trainer_domain_api_requests = [
+            request
+            for request in requests
+            if screen == "trainer-home"
+            and request.get("kind") == "api"
+            and request.get("phase") == "revisit"
+            and (
+                request.get("route")
+                or request.get("normalizedPath")
+            )
+            == "GET /trainers/lessons/:date"
         ]
         image_identity_values = [
             request.get("normalizedPath") or request.get("path")
@@ -427,9 +652,50 @@ def extract(
             reasons.append(
                 f"server observed {len(image_paths)} unique image identities, expected {expected_images}"
             )
+        expected_origin_request_count = (
+            {
+                "cache-bypass": expected_images,
+                "cache-enabled": 0,
+            }.get(metadata["variant"])
+            if selected_ordinal == 2
+            else None
+        )
+        if (
+            expected_origin_request_count is not None
+            and len(selected_image_requests) != expected_origin_request_count
+        ):
+            reasons.append(
+                "selected image origin request count is "
+                f"{len(selected_image_requests)}, expected {expected_origin_request_count}"
+            )
+        expected_domain_api_count = (
+            1 if metadata["variant"] == "cache-bypass" else 0
+        )
+        if (
+            measured_cache_contract_required
+            and screen == "trainer-home"
+            and len(trainer_domain_api_requests) != expected_domain_api_count
+        ):
+            reasons.append(
+                "trainer domain origin request count is "
+                f"{len(trainer_domain_api_requests)}, expected {expected_domain_api_count}"
+            )
+
+    if not image_cache_outcomes_valid:
+        reasons.append("measured image cache outcomes do not match the runtime variant")
+    if not trainer_domain_cache_outcome_valid:
+        reasons.append("trainer domain cache outcome does not match the runtime variant")
 
     def duration_total_ms(items):
         return sum(end - start for start, end, _ in items) / 1_000_000
+
+    image_semantic_scenario = (
+        "trainer-home-profile-image"
+        if screen == "trainer-home"
+        else "trainee-home-diet-image"
+    )
+    image_semantics = semantic_scenarios.get(image_semantic_scenario, {})
+    trainer_domain_semantics = semantic_scenarios.get("trainer-home-domain", {})
 
     return {
         "schema_version": 1,
@@ -449,6 +715,19 @@ def extract(
         "ready_failure_count": int(ready_failure) if ready_failure and ready_failure.isdigit() else None,
         "image_ready_event_count": len(ready_rows),
         "scenario_images_terminal_ms": scenario_ms,
+        "semantic_scenarios": semantic_scenarios,
+        "action_to_image_success_terminal_ms": image_semantics.get(
+            "action_to_terminal_ms"
+        ),
+        "action_to_view_presented_ms": image_semantics.get(
+            "action_to_view_presented_ms"
+        ),
+        "trainer_domain_action_to_ready_ms": trainer_domain_semantics.get(
+            "action_to_terminal_ms"
+        ),
+        "trainer_domain_action_to_view_presented_ms": trainer_domain_semantics.get(
+            "action_to_view_presented_ms"
+        ),
         "scroll_duration_ms": scroll_ms,
         "scroll_interval_count": len(scroll_intervals),
         "scroll_interval_durations_ms": scroll_durations_ms,
@@ -459,7 +738,25 @@ def extract(
         "image_task_count": len(request_intervals),
         "image_materialization_total_ms": duration_total_ms(materialization_intervals),
         "origin_request_count": len(selected_image_requests),
+        "origin_response_bytes": sum(
+            int(request.get("responseBytes", 0))
+            for request in selected_image_requests
+        ),
         "origin_request_count_total": len(image_requests),
+        "image_cache_outcome_count": len(measured_image_outcomes),
+        "image_cache_source": (
+            expected_image_source
+            if image_cache_outcomes_valid and measured_cache_contract_required
+            else None
+        ),
+        "trainer_domain_repository_outcomes": trainer_domain_repository_outcomes,
+        "trainer_domain_api_origin_request_count": len(
+            trainer_domain_api_requests
+        ),
+        "trainer_domain_api_response_bytes": sum(
+            int(request.get("responseBytes", 0))
+            for request in trainer_domain_api_requests
+        ),
         "thermal_states": thermal_states,
         "source": metadata["source"],
     }

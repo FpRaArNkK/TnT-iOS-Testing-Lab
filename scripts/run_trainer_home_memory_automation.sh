@@ -15,6 +15,7 @@ Usage: run_trainer_home_memory_automation.sh \
   --app-path <Profile TnTApp.app> --output-dir <private-dir> \
   [--screen trainer-home|trainee-home] \
   [--mode pilot|formal] [--max-attempts 3] \
+  [--comparison implementation-history|cache-runtime] \
   [--compare-trainee-candidate]
 USAGE
 }
@@ -32,6 +33,7 @@ output_dir=""
 screen="trainer-home"
 mode="pilot"
 max_attempts=3
+comparison="implementation-history"
 compare_trainee_candidate=0
 
 while [[ $# -gt 0 ]]; do
@@ -47,6 +49,7 @@ while [[ $# -gt 0 ]]; do
     --screen) screen="${2:-}"; shift 2 ;;
     --mode) mode="${2:-}"; shift 2 ;;
     --max-attempts) max_attempts="${2:-}"; shift 2 ;;
+    --comparison) comparison="${2:-}"; shift 2 ;;
     --compare-trainee-candidate) compare_trainee_candidate=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) usage; fail "unknown argument: $1" ;;
@@ -69,6 +72,11 @@ fi
 [[ $output_rc -eq 0 ]] || fail "private output directory validation failed"
 [[ "$screen" == "trainer-home" || "$screen" == "trainee-home" ]] || fail "screen must be trainer-home or trainee-home"
 [[ "$mode" == "pilot" || "$mode" == "formal" ]] || fail "mode must be pilot or formal"
+[[ "$comparison" == "implementation-history" || "$comparison" == "cache-runtime" ]] \
+  || fail "comparison must be implementation-history or cache-runtime"
+if [[ "$comparison" == "cache-runtime" && $compare_trainee_candidate -eq 1 ]]; then
+  fail "--compare-trainee-candidate is only valid for implementation-history"
+fi
 [[ "$max_attempts" =~ ^[1-9][0-9]*$ ]] || fail "max-attempts must be positive"
 [[ -d "$app_path" ]] || fail "Profile app not found: $app_path"
 [[ ! -e "$output_dir" ]] || fail "output directory already exists; choose a fresh cohort directory"
@@ -183,7 +191,15 @@ jq -n \
 assert_device_unlocked
 xcrun devicectl device install app --device "$device_id" "$app_path" >/dev/null
 
-if [[ "$screen" == "trainer-home" ]]; then
+if [[ "$comparison" == "cache-runtime" ]]; then
+  if [[ "$mode" == "pilot" ]]; then
+    sequence=(A B)
+    required=1
+  else
+    sequence=(A B B A B A A B A B)
+    required=5
+  fi
+elif [[ "$screen" == "trainer-home" ]]; then
   if [[ "$mode" == "pilot" ]]; then
     sequence=(A B)
     required=1
@@ -216,12 +232,19 @@ cohort="${screen}-memory-${mode}-$(date +%Y%m%d-%H%M%S)"
 for position_index in "${!sequence[@]}"; do
   label="${sequence[$position_index]}"
   position=$((position_index + 1))
-  case "$label" in
-    A) variant="historical-baseline" ;;
-    B) variant="existing-candidate" ;;
-    C) variant="current-baseline" ;;
-    D) variant="new-candidate" ;;
-  esac
+  if [[ "$comparison" == "cache-runtime" ]]; then
+    case "$label" in
+      A) variant="cache-bypass" ;;
+      B) variant="cache-enabled" ;;
+    esac
+  else
+    case "$label" in
+      A) variant="historical-baseline" ;;
+      B) variant="existing-candidate" ;;
+      C) variant="current-baseline" ;;
+      D) variant="new-candidate" ;;
+    esac
+  fi
   label_lower="$(printf '%s' "$label" | tr '[:upper:]' '[:lower:]')"
   accepted_this_position=0
 
@@ -243,10 +266,13 @@ for position_index in "${!sequence[@]}"; do
       <<<"$create" >/dev/null \
       || fail "scenario creation contract failed"
     manifest_id="$(jq -r '.scenario.manifestId' <<<"$create")"
+    fixture_dataset_json="$(jq -cS '.scenario.manifest.dataset' <<<"$create")"
+    fixture_dataset_digest="$(printf '%s' "$fixture_dataset_json" | shasum -a 256 | awk '{print $1}')"
     jq -n \
       --arg app_commit "$app_commit" \
       --arg server_build "$expected_server_build" \
       --arg fixture_manifest "$manifest_id" \
+      --arg fixture_dataset_digest "sha256:$fixture_dataset_digest" \
       --arg digest "sha256:$profile_digest" \
       --arg device_model "$device_model" \
       --arg os_version "$os_version" \
@@ -255,6 +281,7 @@ for position_index in "${!sequence[@]}"; do
         appCommit:$app_commit,
         serverBuild:$server_build,
         fixtureManifest:$fixture_manifest,
+        fixtureDatasetSha256:$fixture_dataset_digest,
         profileExecutableDigest:$digest,
         buildConfiguration:"Profile",
         deviceModel:$device_model,
@@ -319,7 +346,10 @@ for position_index in "${!sequence[@]}"; do
   [[ $accepted_this_position -eq 1 ]] || fail "no valid sample for sequence position $position after $max_attempts attempts"
 done
 
-if [[ "$screen" == "trainer-home" ]]; then
+if [[ "$comparison" == "cache-runtime" ]]; then
+  [[ $accepted_a -eq $required && $accepted_b -eq $required ]] \
+    || fail "valid cache-runtime memory sample target not reached"
+elif [[ "$screen" == "trainer-home" ]]; then
   [[ $accepted_a -eq $required && $accepted_b -eq $required ]] || fail "valid Trainer sample target not reached"
 else
   if [[ $compare_trainee_candidate -eq 1 ]]; then
@@ -333,7 +363,12 @@ final_profile_digest="$(shasum -a 256 "$profile_binary" | awk '{print $1}')"
 [[ "$final_profile_digest" == "$profile_digest" ]] || fail "Profile executable changed during collection"
 set +e
 memory_label_args=()
-if [[ "$screen" == "trainer-home" ]]; then
+if [[ "$comparison" == "cache-runtime" ]]; then
+  memory_label_args=(
+    --expected-label-variant "A=cache-bypass"
+    --expected-label-variant "B=cache-enabled"
+  )
+elif [[ "$screen" == "trainer-home" ]]; then
   memory_label_args=(
     --expected-label-variant "A=historical-baseline"
     --expected-label-variant "B=existing-candidate"

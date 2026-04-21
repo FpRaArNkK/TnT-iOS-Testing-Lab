@@ -73,6 +73,26 @@ def row(
     }
 
 
+def semantic_rows(
+    scenario: str,
+    variant: str,
+    run_id: str,
+    markers: list[tuple[int, str]],
+) -> list[dict[str, str | int]]:
+    return [
+        row(
+            timestamp,
+            "PerformanceSemanticMarker",
+            "event",
+            (
+                f"marker={marker} scenario={scenario} "
+                f"variant={variant} run_id={run_id}"
+            ),
+        )
+        for timestamp, marker in markers
+    ]
+
+
 def metrics(
     run_id: str,
     manifest: str,
@@ -103,6 +123,17 @@ def my_page_rows(run_id: str, variant: str) -> list[dict[str, str | int]]:
         variant,
         run_id,
     )
+    rows.extend(semantic_rows(
+        "my-page-reentry",
+        variant,
+        run_id,
+        [
+            (1_100, "action_begin"),
+            (2_000, "domain_ready"),
+            (3_000, "image_success_terminal"),
+            (5_000, "view_presented"),
+        ],
+    ))
     rows.extend([
         row(
             2_000,
@@ -133,6 +164,22 @@ def my_page_rows(run_id: str, variant: str) -> list[dict[str, str | int]]:
 
 
 class ExtractTwoScreenCachePerformanceTraceTests(unittest.TestCase):
+    def test_portfolio_runner_uses_tiered_frozen_sequence(self) -> None:
+        runner = Path(__file__).with_name(
+            "run_two_screen_cache_performance.sh"
+        ).read_text()
+
+        self.assertIn("--portfolio-contract", runner)
+        self.assertIn(
+            'checkpoint_evaluator="$repo_root/scripts/'
+            'evaluate_portfolio_performance_checkpoint.py"',
+            runner,
+        )
+        self.assertIn("$position -eq 10 || $position -eq 20 || $position -eq 30", runner)
+        self.assertIn("extended_to_maximum=1", runner)
+        self.assertIn("fixtureDatasetSha256:$fixture_dataset_digest", runner)
+        self.assertIn("profileExecutableDigest:$profile_digest", runner)
+
     def test_export_prefers_target_process_signpost_table(self) -> None:
         payload = signpost_xml([
             row(
@@ -216,6 +263,17 @@ class ExtractTwoScreenCachePerformanceTraceTests(unittest.TestCase):
             "diet-reentry",
             "cache-bypass",
             run_id,
+        )
+        rows += semantic_rows(
+            "diet-reentry",
+            "cache-bypass",
+            run_id,
+            [
+                (1_200, "action_begin"),
+                (3_500, "domain_ready"),
+                (8_000, "image_success_terminal"),
+                (9_000, "view_presented"),
+            ],
         )
         rows += interval_rows(
             "ScreenCacheDietHomeReentry",
@@ -317,6 +375,15 @@ class ExtractTwoScreenCachePerformanceTraceTests(unittest.TestCase):
             "responseBytes": 200,
             "startedAt": "2026-04-15T17:42:55.100Z",
         })
+        source = {
+            "appCommit": "c" * 40,
+            "serverBuild": "a" * 40,
+            "fixtureDatasetSha256": "sha256:" + "d" * 64,
+            "profileExecutableDigest": "sha256:" + "e" * 64,
+            "buildConfiguration": "Profile",
+            "deviceModel": "iPhone 13 Pro",
+            "osVersion": "iOS 26.5.2",
+        }
         result = extractor.extract(
             signpost_xml(rows),
             {
@@ -326,6 +393,7 @@ class ExtractTwoScreenCachePerformanceTraceTests(unittest.TestCase):
                 "serverBuild": "a" * 40,
                 "fixtureVersion": "two-surface-image-performance-v1",
                 "fixtureManifest": manifest,
+                "source": source,
             },
             metrics(run_id, manifest, requests),
         )
@@ -335,6 +403,7 @@ class ExtractTwoScreenCachePerformanceTraceTests(unittest.TestCase):
         self.assertEqual(result["imageOriginCount"], 1)
         self.assertEqual(result["repositoryOutcomes"], ["miss", "miss", "miss"])
         self.assertEqual(result["imageSource"], "network")
+        self.assertEqual(result["source"], source)
 
     def test_extracts_valid_my_page_enabled_sample(self) -> None:
         run_id = "my-page-enabled-01"
@@ -348,6 +417,17 @@ class ExtractTwoScreenCachePerformanceTraceTests(unittest.TestCase):
             "cache-enabled",
             run_id,
         )
+        rows.extend(semantic_rows(
+            "my-page-reentry",
+            "cache-enabled",
+            run_id,
+            [
+                (1_100, "action_begin"),
+                (2_000, "domain_ready"),
+                (3_000, "image_success_terminal"),
+                (5_000, "view_presented"),
+            ],
+        ))
         rows.extend([
             row(
                 2_000,
@@ -392,6 +472,15 @@ class ExtractTwoScreenCachePerformanceTraceTests(unittest.TestCase):
         self.assertEqual(result["imageOriginCount"], 0)
         self.assertEqual(result["repositoryOutcomes"], ["fresh_hit"])
         self.assertEqual(result["imageSource"], "memory")
+        self.assertEqual(result["semanticMarkerCounts"], {
+            "action_begin": 1,
+            "domain_ready": 1,
+            "image_success_terminal": 1,
+            "view_presented": 1,
+        })
+        self.assertEqual(result["actionToDomainReadyMs"], 0.001)
+        self.assertEqual(result["actionToImageSuccessTerminalMs"], 0.002)
+        self.assertEqual(result["actionToViewPresentedMs"], 0.004)
 
     def test_rejects_identity_and_request_contract_mismatch(self) -> None:
         run_id = "my-page-bad-01"
@@ -405,6 +494,17 @@ class ExtractTwoScreenCachePerformanceTraceTests(unittest.TestCase):
             "cache-enabled",
             run_id,
         )
+        rows.extend(semantic_rows(
+            "my-page-reentry",
+            "cache-enabled",
+            run_id,
+            [
+                (1_100, "action_begin"),
+                (2_000, "domain_ready"),
+                (3_000, "image_success_terminal"),
+                (5_000, "view_presented"),
+            ],
+        ))
         rows.extend([
             row(
                 2_000,
@@ -456,6 +556,43 @@ class ExtractTwoScreenCachePerformanceTraceTests(unittest.TestCase):
         self.assertIn("API route contract", result["invalidReason"])
         self.assertIn("server identity", result["invalidReason"])
         self.assertIn("thermal state", result["invalidReason"])
+
+    def test_rejects_missing_or_duplicate_semantic_marker(self) -> None:
+        run_id = "my-page-semantic-invalid"
+        manifest = "sha256:" + "2" * 64
+        rows = my_page_rows(run_id, "cache-enabled")
+        rows = [
+            item
+            for item in rows
+            if not (
+                item["name"] == "PerformanceSemanticMarker"
+                and "marker=domain_ready" in str(item["message"])
+            )
+        ]
+        rows.extend(semantic_rows(
+            "my-page-reentry",
+            "cache-enabled",
+            run_id,
+            [
+                (3_100, "image_success_terminal"),
+            ],
+        ))
+
+        result = extractor.extract(
+            signpost_xml(rows),
+            {
+                "screen": "my-page-reentry",
+                "variant": "cache-enabled",
+                "runId": run_id,
+                "serverBuild": "a" * 40,
+                "fixtureVersion": "two-surface-image-performance-v1",
+                "fixtureManifest": manifest,
+            },
+            metrics(run_id, manifest, []),
+        )
+
+        self.assertFalse(result["valid"])
+        self.assertIn("semantic marker counts", result["invalidReason"])
 
     def test_rejects_unexpected_enabled_api_request(self) -> None:
         run_id = "my-page-enabled-unexpected-api"

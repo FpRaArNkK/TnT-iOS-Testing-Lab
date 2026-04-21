@@ -35,7 +35,7 @@ MEMORY_METRICS_BY_SCREEN = {
 SOURCE_IDENTITY_FIELDS = (
     "appCommit",
     "serverBuild",
-    "fixtureManifest",
+    "fixtureDatasetSha256",
     "profileExecutableDigest",
     "buildConfiguration",
     "deviceModel",
@@ -255,19 +255,24 @@ def aggregate(
     expected_sequence: tuple[str, ...] | None = None,
 ):
     expected_label_variants = expected_label_variants or default_label_variants(base, screen)
-    allowed_mappings = (
-        [{"A": "historical-baseline", "B": "existing-candidate"}]
-        if screen == "trainer-home"
-        else [
+    allowed_mappings = [
+        {"A": "cache-bypass", "B": "cache-enabled"},
+    ]
+    if screen == "trainer-home":
+        allowed_mappings.append({
+            "A": "historical-baseline",
+            "B": "existing-candidate",
+        })
+    else:
+        allowed_mappings.extend([
             {"C": "current-baseline"},
             {"C": "current-baseline", "D": "new-candidate"},
-        ]
-    )
+        ])
     if expected_label_variants not in allowed_mappings:
         raise ValueError("label/variant mapping does not match the frozen screen contract")
     canonical_labels = (
         ("A", "B")
-        if screen == "trainer-home"
+        if set(expected_label_variants) == {"A", "B"}
         else (("C", "D") if "D" in expected_label_variants else ("C",))
     )
     if tuple(expected_label_variants) != canonical_labels:
@@ -351,11 +356,11 @@ def aggregate(
     if len(run_ids) != len(set(run_ids)):
         raise ValueError("duplicate run_id across memory summaries")
 
-    if screen == "trainer-home":
+    if set(expected_label_variants) == {"A", "B"}:
         report = aggregate_comparison(
             base,
             expected_count,
-            screen="trainer-home",
+            screen=screen,
             baseline_label="A",
             candidate_label="B",
             expected_label_variants=expected_label_variants,

@@ -72,7 +72,7 @@ def source_identity():
     return {
         "appCommit": "app-commit",
         "serverBuild": "server-build",
-        "fixtureManifest": "sha256:fixture",
+        "fixtureDatasetSha256": f"sha256:{'f' * 64}",
         "profileExecutableDigest": "sha256:profile",
         "buildConfiguration": "Profile",
         "deviceModel": "iPhone 13 Pro",
@@ -301,6 +301,11 @@ class TrainerHomeMemoryTraceTests(unittest.TestCase):
     def test_runner_supports_balanced_trainee_candidate_memory_comparison(self):
         runner = Path(__file__).with_name("run_trainer_home_memory_automation.sh").read_text()
 
+        self.assertIn("--comparison implementation-history|cache-runtime", runner)
+        self.assertIn('A) variant="cache-bypass"', runner)
+        self.assertIn('B) variant="cache-enabled"', runner)
+        self.assertIn("A=cache-bypass", runner)
+        self.assertIn("B=cache-enabled", runner)
         self.assertIn("sequence=(C D D C D C C D C D)", runner)
         self.assertIn('D) variant="new-candidate"', runner)
         self.assertIn("accepted_d", runner)
@@ -548,6 +553,43 @@ class TrainerHomeMemoryTraceTests(unittest.TestCase):
                 "D": "new-candidate",
             },
         )
+
+    def test_memory_aggregator_accepts_cache_runtime_mapping_for_trainee(self):
+        positions = {
+            "A": COMPARISON_POSITIONS["C"],
+            "B": COMPARISON_POSITIONS["D"],
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            write_memory_summaries(
+                base,
+                "A",
+                variant="cache-bypass",
+                positions=positions["A"],
+            )
+            write_memory_summaries(
+                base,
+                "B",
+                peak_offset=1024,
+                variant="cache-enabled",
+                positions=positions["B"],
+            )
+
+            result = AGGREGATOR.aggregate(
+                base,
+                expected_count=5,
+                screen="trainee-home",
+                expected_label_variants={
+                    "A": "cache-bypass",
+                    "B": "cache-enabled",
+                },
+                expected_cohort_id=MEMORY_COHORT,
+                expected_sequence=tuple("ABBABAABAB"),
+            )
+
+        self.assertEqual(result["status"], "adopt")
+        self.assertEqual(result["screen"], "trainee-home")
+        self.assertEqual(result["samples_per_variant"], 5)
 
     def test_memory_aggregator_rejects_reversed_label_mapping_order(self):
         with tempfile.TemporaryDirectory() as directory:

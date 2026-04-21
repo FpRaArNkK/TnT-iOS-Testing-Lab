@@ -50,6 +50,12 @@ SCENARIOS = {
         "imageResource": "member-profile-image",
     },
 }
+SEMANTIC_MARKERS = (
+    "action_begin",
+    "domain_ready",
+    "image_success_terminal",
+    "view_presented",
+)
 
 
 def export_signposts(trace: Path, run_number: int) -> bytes:
@@ -293,6 +299,61 @@ def extract(
     completion_timestamp = matching_completion[0][0] if len(matching_completion) == 1 else None
     completion_message = matching_completion[0][1] if len(matching_completion) == 1 else ""
 
+    semantic_events = event_rows(
+        rows,
+        "PerformanceSemanticMarker",
+        start,
+        completion_timestamp if completion_timestamp is not None else end,
+    )
+    semantic_timestamps: dict[str, list[int]] = {
+        marker: [] for marker in SEMANTIC_MARKERS
+    }
+    for timestamp, message in semantic_events:
+        marker = message_field(message, "marker")
+        if (
+            marker in semantic_timestamps
+            and message_field(message, "scenario") == screen
+            and message_field(message, "variant") == variant
+            and message_field(message, "run_id") == run_id
+        ):
+            semantic_timestamps[marker].append(timestamp)
+    semantic_marker_counts = {
+        marker: len(timestamps)
+        for marker, timestamps in semantic_timestamps.items()
+    }
+    semantic_marker_counts_valid = all(
+        count == 1 for count in semantic_marker_counts.values()
+    )
+    semantic_marker_order_valid = False
+    action_to_domain_ready_ms = None
+    action_to_image_success_terminal_ms = None
+    action_to_view_presented_ms = None
+    if semantic_marker_counts_valid:
+        action_timestamp = semantic_timestamps["action_begin"][0]
+        domain_timestamp = semantic_timestamps["domain_ready"][0]
+        image_timestamp_semantic = semantic_timestamps["image_success_terminal"][0]
+        view_timestamp = semantic_timestamps["view_presented"][0]
+        semantic_marker_order_valid = (
+            action_timestamp <= domain_timestamp <= view_timestamp
+            and action_timestamp <= image_timestamp_semantic <= view_timestamp
+            and (
+                completion_timestamp is None
+                or view_timestamp <= completion_timestamp
+            )
+        )
+        action_to_domain_ready_ms = round(
+            (domain_timestamp - action_timestamp) / 1_000_000,
+            3,
+        )
+        action_to_image_success_terminal_ms = round(
+            (image_timestamp_semantic - action_timestamp) / 1_000_000,
+            3,
+        )
+        action_to_view_presented_ms = round(
+            (view_timestamp - action_timestamp) / 1_000_000,
+            3,
+        )
+
     repository_events = event_rows(rows, "RepositoryCacheOutcome", start, end)
     expected_outcome = "bypass" if variant == "cache-bypass" else "fresh_hit"
     repository_by_key: dict[str, list[tuple[int, str]]] = {
@@ -405,18 +466,14 @@ def extract(
         and server_metrics.get("manifestId") == metadata["fixtureManifest"]
     )
     domain_ready_before_view = (
-        completion_timestamp is not None
-        and all(
-            len(events) == 1
-            and events[0][1] == expected_outcome
-            and events[0][0] <= completion_timestamp
-            for events in repository_by_key.values()
-        )
+        semantic_marker_counts_valid
+        and semantic_timestamps["domain_ready"][0]
+        <= semantic_timestamps["view_presented"][0]
     )
     image_success_before_view = (
-        completion_timestamp is not None
-        and image_timestamp is not None
-        and image_timestamp <= completion_timestamp
+        semantic_marker_counts_valid
+        and semantic_timestamps["image_success_terminal"][0]
+        <= semantic_timestamps["view_presented"][0]
         and message_field(completion_message, "image_success") == "true"
     )
     thermal_state = message_field(completion_message, "thermal") or "unknown"
@@ -432,6 +489,8 @@ def extract(
         "primary interval": primary is not None and not primary_boundary_invalid,
         "single begin marker": begin_count == 1,
         "single view-presented marker": len(matching_completion) == 1,
+        "semantic marker counts": semantic_marker_counts_valid,
+        "semantic marker ordering": semantic_marker_order_valid,
         "repository outcomes": len(repository_outcomes) == len(spec["cacheKeys"]),
         "image source": image_timestamp is not None,
         "API route contract": Counter(api_routes) == Counter(expected_api_routes),
@@ -465,6 +524,10 @@ def extract(
         ),
         "repositoryOutcomes": repository_outcomes,
         "imageSource": expected_image_source if image_timestamp is not None else "unknown",
+        "semanticMarkerCounts": semantic_marker_counts,
+        "actionToDomainReadyMs": action_to_domain_ready_ms,
+        "actionToImageSuccessTerminalMs": action_to_image_success_terminal_ms,
+        "actionToViewPresentedMs": action_to_view_presented_ms,
         "beginMarkerCount": begin_count,
         "viewPresentedMarkerCount": len(matching_completion),
         "domainReadyBeforeViewPresented": domain_ready_before_view,
@@ -472,6 +535,7 @@ def extract(
         "traceIdentityMatched": trace_identity_matched,
         "serverIdentityMatched": server_identity_matched,
         "thermalState": thermal_state,
+        "source": metadata.get("source"),
     }
 
 
