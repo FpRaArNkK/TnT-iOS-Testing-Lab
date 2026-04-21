@@ -15,6 +15,7 @@ Usage: run_image_responsiveness_automation.sh \
   --app-path <Profile TnTApp.app> --output-dir <private-dir> \
   --screen trainer-home|trainee-home \
   [--mode pilot|formal] [--max-attempts 3] \
+  [--comparison implementation-history|cache-runtime] \
   [--compare-trainee-candidate]
 USAGE
 }
@@ -32,6 +33,7 @@ output_dir=""
 screen=""
 mode="pilot"
 max_attempts=3
+comparison="implementation-history"
 compare_trainee_candidate=0
 
 while [[ $# -gt 0 ]]; do
@@ -47,6 +49,7 @@ while [[ $# -gt 0 ]]; do
     --screen) screen="${2:-}"; shift 2 ;;
     --mode) mode="${2:-}"; shift 2 ;;
     --max-attempts) max_attempts="${2:-}"; shift 2 ;;
+    --comparison) comparison="${2:-}"; shift 2 ;;
     --compare-trainee-candidate) compare_trainee_candidate=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) usage; fail "unknown argument: $1" ;;
@@ -69,6 +72,11 @@ fi
 [[ $output_rc -eq 0 ]] || fail "private output directory validation failed"
 [[ "$screen" == "trainer-home" || "$screen" == "trainee-home" ]] || fail "screen must be trainer-home or trainee-home"
 [[ "$mode" == "pilot" || "$mode" == "formal" ]] || fail "mode must be pilot or formal"
+[[ "$comparison" == "implementation-history" || "$comparison" == "cache-runtime" ]] \
+  || fail "comparison must be implementation-history or cache-runtime"
+if [[ "$comparison" == "cache-runtime" && $compare_trainee_candidate -eq 1 ]]; then
+  fail "--compare-trainee-candidate is only valid for implementation-history"
+fi
 [[ "$max_attempts" =~ ^[1-9][0-9]*$ ]] || fail "max-attempts must be positive"
 [[ -d "$app_path" ]] || fail "Profile app not found: $app_path"
 [[ ! -e "$output_dir" ]] || fail "output directory already exists; choose a fresh cohort directory"
@@ -85,6 +93,7 @@ done
 
 extractor="$repo_root/scripts/extract_image_responsiveness_trace.py"
 aggregator="$repo_root/scripts/aggregate_image_responsiveness_samples.py"
+checkpoint_evaluator="$repo_root/scripts/evaluate_portfolio_performance_checkpoint.py"
 server_url="${server_url%/}"
 repository_commit="$(git -C "$repo_root" rev-parse HEAD)"
 source_status="$(git -C "$repo_root" status --porcelain=v1 --untracked-files=all)"
@@ -186,7 +195,19 @@ jq -n \
 assert_device_unlocked
 xcrun devicectl device install app --device "$device_id" "$app_path" >/dev/null
 
-if [[ "$screen" == "trainer-home" ]]; then
+if [[ "$comparison" == "cache-runtime" ]]; then
+  if [[ "$mode" == "pilot" ]]; then
+    sequence=(A B)
+    required_per_group=1
+  else
+    sequence=(
+      A B B A B A A B A B
+      B A A B A B B A B A
+      A B B A B A A B A B
+    )
+    required_per_group=10
+  fi
+elif [[ "$screen" == "trainer-home" ]]; then
   if [[ "$mode" == "pilot" ]]; then
     sequence=(A B)
     required_per_group=1
@@ -215,16 +236,60 @@ accepted_b=0
 accepted_c=0
 accepted_d=0
 cohort="${screen}-responsiveness-${mode}-$(date +%Y%m%d-%H%M%S)"
+collected_slots=0
+extended_to_maximum=0
+
+evaluate_cache_runtime_checkpoint() {
+  local checkpoint="$1"
+  local sample_args=()
+  local sample
+  local scenario
+  local should_extend=0
+  mkdir -p "$output_dir/checkpoints"
+  for sample in "$output_dir"/valid/[AB]-*/warm.json; do
+    sample_args+=(--sample "$sample")
+  done
+  if [[ "$screen" == "trainer-home" ]]; then
+    for scenario in trainer-home-domain trainer-home-profile-image; do
+      python3 "$checkpoint_evaluator" \
+        --scenario "$scenario" \
+        --checkpoint "$checkpoint" \
+        "${sample_args[@]}" \
+        --output "$output_dir/checkpoints/$scenario-$checkpoint.json"
+      if [[ "$(jq -r '.shouldExtend' "$output_dir/checkpoints/$scenario-$checkpoint.json")" == "true" ]]; then
+        should_extend=1
+      fi
+    done
+  else
+    scenario="trainee-home-diet-image"
+    python3 "$checkpoint_evaluator" \
+      --scenario "$scenario" \
+      --checkpoint "$checkpoint" \
+      "${sample_args[@]}" \
+      --output "$output_dir/checkpoints/$scenario-$checkpoint.json"
+    if [[ "$(jq -r '.shouldExtend' "$output_dir/checkpoints/$scenario-$checkpoint.json")" == "true" ]]; then
+      should_extend=1
+    fi
+  fi
+  return "$should_extend"
+}
 
 for position_index in "${!sequence[@]}"; do
   label="${sequence[$position_index]}"
   position=$((position_index + 1))
-  case "$label" in
-    A) variant="historical-baseline" ;;
-    B) variant="existing-candidate" ;;
-    C) variant="current-baseline" ;;
-    D) variant="new-candidate" ;;
-  esac
+  if [[ "$comparison" == "cache-runtime" ]]; then
+    case "$label" in
+      A) variant="cache-bypass" ;;
+      B) variant="cache-enabled" ;;
+    esac
+  else
+    case "$label" in
+      A) variant="historical-baseline" ;;
+      B) variant="existing-candidate" ;;
+      C) variant="current-baseline" ;;
+      D) variant="new-candidate" ;;
+    esac
+  fi
   label_lower="$(printf '%s' "$label" | tr '[:upper:]' '[:lower:]')"
   accepted_this_position=0
 
@@ -248,6 +313,8 @@ for position_index in "${!sequence[@]}"; do
       <<<"$create" >/dev/null \
       || fail "scenario creation contract failed"
     manifest_id="$(jq -r '.scenario.manifestId' <<<"$create")"
+    fixture_dataset_json="$(jq -cS '.scenario.manifest.dataset' <<<"$create")"
+    fixture_dataset_digest="$(printf '%s' "$fixture_dataset_json" | shasum -a 256 | awk '{print $1}')"
     curl --fail --silent --show-error -X POST "$server_url/__metrics/reset" -H 'Content-Type: application/json' \
       --data-binary "$(jq -cn --arg run "$run_id" '{runId:$run}')" >/dev/null
 
@@ -260,6 +327,7 @@ for position_index in "${!sequence[@]}"; do
         --arg app_commit "$app_commit" \
         --arg server_build "$expected_server_build" \
         --arg fixture_manifest "$manifest_id" \
+        --arg fixture_dataset_digest "sha256:$fixture_dataset_digest" \
         --arg digest "sha256:$profile_digest" \
         --arg device_model "$device_model" \
         --arg os_version "$os_version" \
@@ -277,6 +345,7 @@ for position_index in "${!sequence[@]}"; do
             appCommit:$app_commit,
             serverBuild:$server_build,
             fixtureManifest:$fixture_manifest,
+            fixtureDatasetSha256:$fixture_dataset_digest,
             profileExecutableDigest:$digest,
             buildConfiguration:"Profile",
             deviceModel:$device_model,
@@ -285,9 +354,9 @@ for position_index in "${!sequence[@]}"; do
           }
         }'
     )"
-    jq '. + {cacheState:"cold",selectedScenarioOrdinal:1,expectedScrollIntervals:0}' \
+    jq '. + {cacheState:"cold",selectedScenarioOrdinal:1,expectedScrollIntervals:0,requireSemanticMarkers:false}' \
       <<<"$common_metadata" > "$cold_metadata"
-    jq '. + {cacheState:"same-session-warm",selectedScenarioOrdinal:2,expectedScrollIntervals:2}' \
+    jq '. + {cacheState:"same-session-warm",selectedScenarioOrdinal:2,expectedScrollIntervals:2,requireSemanticMarkers:true}' \
       <<<"$common_metadata" > "$warm_metadata"
 
     xcrun devicectl device process terminate --device "$device_id" com.parkminseo.TnTTestingLab >/dev/null 2>&1 || true
@@ -347,9 +416,26 @@ for position_index in "${!sequence[@]}"; do
     echo "retrying position=$position variant=$label after invalid attempt=$attempt" >&2
   done
   [[ $accepted_this_position -eq 1 ]] || fail "no valid sample for sequence position $position after $max_attempts attempts"
+  collected_slots=$position
+  if [[ "$comparison" == "cache-runtime" && "$mode" == "formal" ]]; then
+    if [[ $position -eq 10 ]]; then
+      evaluate_cache_runtime_checkpoint minimum || true
+    elif [[ $position -eq 20 ]]; then
+      if evaluate_cache_runtime_checkpoint target; then
+        break
+      fi
+      extended_to_maximum=1
+      required_per_group=15
+    elif [[ $position -eq 30 ]]; then
+      evaluate_cache_runtime_checkpoint maximum || true
+    fi
+  fi
 done
 
-if [[ "$screen" == "trainer-home" ]]; then
+if [[ "$comparison" == "cache-runtime" ]]; then
+  [[ $accepted_a -eq $required_per_group && $accepted_b -eq $required_per_group ]] \
+    || fail "valid cache-runtime sample target not reached"
+elif [[ "$screen" == "trainer-home" ]]; then
   [[ $accepted_a -eq $required_per_group && $accepted_b -eq $required_per_group ]] \
     || fail "valid Trainer sample target not reached"
 else
@@ -365,7 +451,16 @@ final_profile_digest="$(shasum -a 256 "$profile_binary" | awk '{print $1}')"
 [[ "$final_profile_digest" == "$profile_digest" ]] || fail "Profile executable changed during collection"
 aggregator_variant_args=()
 aggregator_label_args=()
-if [[ "$screen" == "trainer-home" ]]; then
+if [[ "$comparison" == "cache-runtime" ]]; then
+  aggregator_variant_args=(
+    --expected-variant "cache-bypass"
+    --expected-variant "cache-enabled"
+  )
+  aggregator_label_args=(
+    --expected-label-variant "A=cache-bypass"
+    --expected-label-variant "B=cache-enabled"
+  )
+elif [[ "$screen" == "trainer-home" ]]; then
   aggregator_variant_args=(
     --expected-variant "historical-baseline"
     --expected-variant "existing-candidate"
@@ -388,7 +483,7 @@ else
   aggregator_label_args=(--expected-label-variant "C=current-baseline")
 fi
 aggregator_sequence_args=()
-for label in "${sequence[@]}"; do
+for label in "${sequence[@]:0:$collected_slots}"; do
   aggregator_sequence_args+=(--expected-sequence-label "$label")
 done
 python3 "$aggregator" --base-dir "$output_dir/valid" --expected-per-group "$required_per_group" \
@@ -398,4 +493,4 @@ python3 "$aggregator" --base-dir "$output_dir/valid" --expected-per-group "$requ
   "${aggregator_label_args[@]}" \
   "${aggregator_sequence_args[@]}" \
   --output "$output_dir/aggregate.json"
-echo "Image responsiveness automation completed: screen=$screen mode=$mode"
+echo "Image responsiveness automation completed: screen=$screen mode=$mode slots=$collected_slots extended=$extended_to_maximum"

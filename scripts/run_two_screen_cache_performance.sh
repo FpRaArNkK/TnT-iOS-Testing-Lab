@@ -9,6 +9,7 @@ Usage: run_two_screen_cache_performance.sh \
   --device-id <device-selector> --app-path <Profile TnTApp.app> \
   --output-dir <private-dir-outside-repo> \
   [--mode pilot|formal] [--max-attempts 3] \
+  [--portfolio-contract] \
   [--public-artifact-dir <repo-dir>] \
   [--release-binary <Release .app executable>] \
   [--regression-receipt <verified JSON receipt>]
@@ -36,6 +37,7 @@ release_binary=""
 regression_receipt=""
 mode="pilot"
 max_attempts=3
+portfolio_contract=0
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -49,6 +51,7 @@ while [[ $# -gt 0 ]]; do
     --regression-receipt) regression_receipt="${2:-}"; shift 2 ;;
     --mode) mode="${2:-}"; shift 2 ;;
     --max-attempts) max_attempts="${2:-}"; shift 2 ;;
+    --portfolio-contract) portfolio_contract=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) usage; fail "unknown argument: $1" ;;
   esac
@@ -61,7 +64,7 @@ done
 [[ "$mode" == "pilot" || "$mode" == "formal" ]] || fail "mode must be pilot or formal"
 [[ "$max_attempts" =~ ^[1-9][0-9]*$ ]] || fail "max-attempts must be positive"
 [[ -d "$app_path" ]] || fail "Profile app not found: $app_path"
-if [[ "$mode" == "formal" && ( -z "$public_artifact_dir" || -z "$release_binary" || -z "$regression_receipt" ) ]]; then
+if [[ "$mode" == "formal" && $portfolio_contract -eq 0 && ( -z "$public_artifact_dir" || -z "$release_binary" || -z "$regression_receipt" ) ]]; then
   fail "formal mode requires --public-artifact-dir, --release-binary, and --regression-receipt"
 fi
 
@@ -107,7 +110,11 @@ strings "$profile_binary" | grep -F -- '-TNTAutomateScreenCachePerformance' >/de
   || fail "Profile binary does not contain the screen-cache automation marker"
 profile_digest="$(shasum -a 256 "$profile_binary" | awk '{print $1}')"
 
-mkdir -p "$output_dir/attempts" "$output_dir/valid/diet-reentry" "$output_dir/valid/my-page-reentry"
+mkdir -p \
+  "$output_dir/attempts" \
+  "$output_dir/checkpoints" \
+  "$output_dir/valid/diet-reentry" \
+  "$output_dir/valid/my-page-reentry"
 invalid_ledger="$output_dir/invalid-samples.ndjson"
 : > "$invalid_ledger"
 
@@ -145,10 +152,20 @@ xcrun devicectl device install app --device "$canonical_device_id" "$app_path" >
 extractor="$repo_root/scripts/extract_two_screen_cache_performance_trace.py"
 sealer="$repo_root/scripts/seal_two_screen_cache_performance.py"
 evaluator="$repo_root/scripts/evaluate_two_screen_cache_performance.py"
+checkpoint_evaluator="$repo_root/scripts/evaluate_portfolio_performance_checkpoint.py"
 extractor_digest="$(shasum -a 256 "$extractor" | awk '{print $1}')"
 cohort="two-screen-cache-${mode}-$(date +%Y%m%d-%H%M%S)"
 if [[ "$mode" == "pilot" ]]; then
   sequence=(cache-bypass cache-enabled)
+elif [[ $portfolio_contract -eq 1 ]]; then
+  sequence=(
+    cache-bypass cache-enabled cache-enabled cache-bypass cache-enabled
+    cache-bypass cache-bypass cache-enabled cache-bypass cache-enabled
+    cache-enabled cache-bypass cache-bypass cache-enabled cache-bypass
+    cache-enabled cache-enabled cache-bypass cache-enabled cache-bypass
+    cache-bypass cache-enabled cache-enabled cache-bypass cache-enabled
+    cache-bypass cache-bypass cache-enabled cache-bypass cache-enabled
+  )
 else
   sequence=(
     cache-bypass cache-enabled cache-enabled cache-bypass cache-enabled
@@ -157,6 +174,8 @@ else
 fi
 
 for screen in diet-reentry my-page-reentry; do
+  collected_slots=0
+  extended_to_maximum=0
   for position_index in "${!sequence[@]}"; do
     position=$((position_index + 1))
     variant="${sequence[$position_index]}"
@@ -183,6 +202,8 @@ for screen in diet-reentry my-page-reentry; do
         '.ok == true and .scenario.runId == $run and .scenario.memberType == "TRAINEE" and .scenario.manifest.dataset.id == "two-surface-image-performance-v1"' \
         <<<"$create" >/dev/null || fail "scenario creation contract failed"
       manifest_id="$(jq -r '.scenario.manifestId' <<<"$create")"
+      fixture_dataset_json="$(jq -cS '.scenario.manifest.dataset' <<<"$create")"
+      fixture_dataset_digest="$(printf '%s' "$fixture_dataset_json" | shasum -a 256 | awk '{print $1}')"
 
       jq -n \
         --arg screen "$screen" \
@@ -190,6 +211,12 @@ for screen in diet-reentry my-page-reentry; do
         --arg run "$run_id" \
         --arg server_build "$expected_server_build" \
         --arg manifest "$manifest_id" \
+        --arg fixture_dataset_digest "sha256:$fixture_dataset_digest" \
+        --arg app_commit "$app_commit" \
+        --arg profile_digest "sha256:$profile_digest" \
+        --arg device_model "$device_model" \
+        --arg os_version "$os_version" \
+        --argjson portfolio_contract "$portfolio_contract" \
         '{
           screen:$screen,
           variant:$variant,
@@ -197,7 +224,17 @@ for screen in diet-reentry my-page-reentry; do
           serverBuild:$server_build,
           fixtureVersion:"two-surface-image-performance-v1",
           fixtureManifest:$manifest
-        }' > "$metadata"
+        } + if $portfolio_contract == 1 then {
+          source:{
+            appCommit:$app_commit,
+            serverBuild:$server_build,
+            fixtureDatasetSha256:$fixture_dataset_digest,
+            profileExecutableDigest:$profile_digest,
+            buildConfiguration:"Profile",
+            deviceModel:$device_model,
+            osVersion:$os_version
+          }
+        } else {} end' > "$metadata"
 
       xcrun devicectl device process terminate \
         --device "$canonical_device_id" com.parkminseo.TnTTestingLab >/dev/null 2>&1 || true
@@ -304,7 +341,41 @@ for screen in diet-reentry my-page-reentry; do
     done
     [[ $accepted -eq 1 ]] \
       || fail "no valid $screen sample for sequence position $position after $max_attempts attempts"
+    collected_slots=$position
+    if [[ "$mode" == "formal" && $portfolio_contract -eq 1 ]]; then
+      if [[ $position -eq 10 || $position -eq 20 || $position -eq 30 ]]; then
+        checkpoint="minimum"
+        [[ $position -eq 20 ]] && checkpoint="target"
+        [[ $position -eq 30 ]] && checkpoint="maximum"
+        sample_args=()
+        for sample_path in "$output_dir"/valid/"$screen"/[0-9][0-9]/sample.json; do
+          sample_args+=(--sample "$sample_path")
+        done
+        mkdir -p "$output_dir/checkpoints"
+        checkpoint_output="$output_dir/checkpoints/$screen-$checkpoint.json"
+        python3 "$checkpoint_evaluator" \
+          --scenario "$screen" \
+          --checkpoint "$checkpoint" \
+          "${sample_args[@]}" \
+          --output "$checkpoint_output"
+        if [[ $position -eq 20 ]]; then
+          if [[ "$(jq -r '.shouldExtend' "$checkpoint_output")" == "false" ]]; then
+            break
+          fi
+          extended_to_maximum=1
+        fi
+      fi
+    fi
   done
+  jq -n \
+    --arg screen "$screen" \
+    --argjson collected_slots "$collected_slots" \
+    --argjson extended_to_maximum "$extended_to_maximum" \
+    '{
+      screen:$screen,
+      collectedValidSlots:$collected_slots,
+      extendedToMaximum:($extended_to_maximum == 1)
+    }' > "$output_dir/checkpoints/$screen-collection.json"
 done
 
 jq -s '.' "$invalid_ledger" > "$output_dir/invalid-samples.json"
@@ -312,7 +383,7 @@ final_profile_digest="$(shasum -a 256 "$profile_binary" | awk '{print $1}')"
 [[ "$final_profile_digest" == "$profile_digest" ]] \
   || fail "Profile executable changed during collection"
 
-if [[ "$mode" == "formal" ]]; then
+if [[ "$mode" == "formal" && $portfolio_contract -eq 0 ]]; then
   evidence_dir="$output_dir/evidence"
   python3 "$sealer" \
     --valid-dir "$output_dir/valid" \
@@ -338,4 +409,4 @@ if [[ "$mode" == "formal" ]]; then
     --allow-pending-closeout
 fi
 
-echo "Two-screen cache performance automation completed: mode=$mode output=$output_dir"
+echo "Two-screen cache performance automation completed: mode=$mode portfolio_contract=$portfolio_contract output=$output_dir"

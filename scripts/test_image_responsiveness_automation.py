@@ -51,12 +51,57 @@ def signpost_exports(screen="trainee-home", variant="current-baseline", run_id="
     scenario_name = "TrainerImageScenario" if screen == "trainer-home" else "TraineeImageScenario"
     expected = 6 if screen == "trainer-home" else 3
     for scenario in range(2):
+        if scenario == 1:
+            semantic_scenario_names = (
+                ("trainer-home-domain", "trainer-home-profile-image")
+                if screen == "trainer-home"
+                else ("trainee-home-diet-image",)
+            )
+            for semantic_scenario in semantic_scenario_names:
+                rows.append([
+                    (str(timestamp), str(timestamp)), ("Event", ""),
+                    (EXTRACTOR.SUBSYSTEM, ""), (EXTRACTOR.CATEGORY, ""),
+                    ("PerformanceSemanticMarker", ""), ("", ""),
+                    (
+                        f"marker= action_begin scenario= {semantic_scenario} "
+                        f"variant= {variant} run_id= {run_id}",
+                        "",
+                    ),
+                ])
+                timestamp += 1_000_000
         identifier = f"scenario-{scenario}"
         rows.append([
             (str(timestamp), str(timestamp)), ("Begin", ""), (EXTRACTOR.SUBSYSTEM, ""),
             (EXTRACTOR.CATEGORY, ""), (scenario_name, ""), (identifier, ""), ("", ""),
         ])
         timestamp += 1_000_000
+        if scenario == 1 and screen == "trainer-home":
+            rows.append([
+                (str(timestamp), str(timestamp)), ("Event", ""),
+                (EXTRACTOR.SUBSYSTEM, ""), (EXTRACTOR.CATEGORY, ""),
+                ("PerformanceSemanticMarker", ""), ("", ""),
+                (
+                    "marker= domain_ready scenario= trainer-home-domain "
+                    f"variant= {variant} run_id= {run_id}",
+                    "",
+                ),
+            ])
+            timestamp += 1_000_000
+            repository_outcome = (
+                "bypass" if variant == "cache-bypass" else "fresh_hit"
+            )
+            rows.append([
+                (str(timestamp), str(timestamp)), ("Event", ""),
+                (EXTRACTOR.SUBSYSTEM, ""), (EXTRACTOR.CATEGORY, ""),
+                ("RepositoryCacheOutcome", ""), ("", ""),
+                (
+                    "repository= TrainerRepository "
+                    "cache_key= trainer.date_session_list "
+                    f"outcome= {repository_outcome} run_id= {run_id}",
+                    "",
+                ),
+            ])
+            timestamp += 1_000_000
         for image in range(expected):
             rows.append([
                 (str(timestamp), str(timestamp)), ("Event", ""), (EXTRACTOR.SUBSYSTEM, ""),
@@ -64,6 +109,26 @@ def signpost_exports(screen="trainee-home", variant="current-baseline", run_id="
                 (f"screen= {screen} resource= image-{image} success= 1", ""),
             ])
             timestamp += 1_000_000
+            if scenario == 1:
+                image_event = (
+                    "image.cache.hit"
+                    if variant == "cache-enabled"
+                    else "image.request.success"
+                )
+                image_source = (
+                    "memory" if variant == "cache-enabled" else "network"
+                )
+                rows.append([
+                    (str(timestamp), str(timestamp)), ("Event", ""),
+                    (EXTRACTOR.SUBSYSTEM, ""), (EXTRACTOR.CATEGORY, ""),
+                    ("RemoteImageCacheOutcome", ""), ("", ""),
+                    (
+                        f"event= {image_event} source= {image_source} "
+                        f"run_id= {run_id}",
+                        "",
+                    ),
+                ])
+                timestamp += 1_000_000
         rows.append([
             (str(timestamp), str(timestamp)), ("Event", ""), (EXTRACTOR.SUBSYSTEM, ""),
             (EXTRACTOR.CATEGORY, ""), ("ScenarioImagesTerminal", ""), ("", ""),
@@ -79,6 +144,40 @@ def signpost_exports(screen="trainee-home", variant="current-baseline", run_id="
             (EXTRACTOR.CATEGORY, ""), (scenario_name, ""), (identifier, ""), ("", ""),
         ])
         timestamp += 1_000_000
+        if scenario == 1:
+            image_semantic_scenario = (
+                "trainer-home-profile-image"
+                if screen == "trainer-home"
+                else "trainee-home-diet-image"
+            )
+            rows.append([
+                (str(timestamp), str(timestamp)), ("Event", ""),
+                (EXTRACTOR.SUBSYSTEM, ""), (EXTRACTOR.CATEGORY, ""),
+                ("PerformanceSemanticMarker", ""), ("", ""),
+                (
+                    f"marker= image_success_terminal scenario= {image_semantic_scenario} "
+                    f"variant= {variant} run_id= {run_id}",
+                    "",
+                ),
+            ])
+            timestamp += 1_000_000
+            view_scenarios = (
+                ("trainer-home-domain", "trainer-home-profile-image")
+                if screen == "trainer-home"
+                else ("trainee-home-diet-image",)
+            )
+            for semantic_scenario in view_scenarios:
+                rows.append([
+                    (str(timestamp), str(timestamp)), ("Event", ""),
+                    (EXTRACTOR.SUBSYSTEM, ""), (EXTRACTOR.CATEGORY, ""),
+                    ("PerformanceSemanticMarker", ""), ("", ""),
+                    (
+                        f"marker= view_presented scenario= {semantic_scenario} "
+                        f"variant= {variant} run_id= {run_id}",
+                        "",
+                    ),
+                ])
+                timestamp += 1_000_000
 
     for scroll in range(2):
         identifier = f"scroll-{scroll}"
@@ -132,7 +231,7 @@ def source_identity():
     return {
         "appCommit": "app-commit",
         "serverBuild": "server-build",
-        "fixtureManifest": "sha256:fixture",
+        "fixtureDatasetSha256": f"sha256:{'f' * 64}",
         "profileExecutableDigest": "sha256:profile",
         "buildConfiguration": "Profile",
         "deviceModel": "iPhone 13 Pro",
@@ -141,7 +240,12 @@ def source_identity():
     }
 
 
-def metrics(screen="trainee-home", run_id="run-1", waves=1):
+def metrics(
+    screen="trainee-home",
+    run_id="run-1",
+    waves=1,
+    variant="current-baseline",
+):
     expected = 6 if screen == "trainer-home" else 3
     target_resource = "trainer-profile-images" if screen == "trainer-home" else "trainee-diet-image"
     requests = []
@@ -155,6 +259,15 @@ def metrics(screen="trainee-home", run_id="run-1", waves=1):
                 "aborted": False,
                 "startedAt": f"2026-04-15T10:00:0{wave * 2}.{index:03d}Z",
             })
+    if screen == "trainer-home" and variant == "cache-bypass":
+        requests.append({
+            "kind": "api",
+            "route": "GET /trainers/lessons/:date",
+            "phase": "revisit",
+            "responseBytes": 500,
+            "statusCode": 200,
+            "aborted": False,
+        })
     return {
         "runId": run_id,
         "requests": requests,
@@ -360,6 +473,11 @@ class ImageResponsivenessAutomationTests(unittest.TestCase):
     def test_runner_pins_exact_responsiveness_variants_for_aggregation(self):
         runner = (SCRIPT_DIR / "run_image_responsiveness_automation.sh").read_text()
 
+        self.assertIn("--comparison implementation-history|cache-runtime", runner)
+        self.assertIn('A) variant="cache-bypass"', runner)
+        self.assertIn('B) variant="cache-enabled"', runner)
+        self.assertIn('--expected-variant "cache-bypass"', runner)
+        self.assertIn('--expected-variant "cache-enabled"', runner)
         self.assertIn('--expected-variant "historical-baseline"', runner)
         self.assertIn('--expected-variant "existing-candidate"', runner)
         self.assertIn('--expected-variant "current-baseline"', runner)
@@ -412,6 +530,132 @@ class ImageResponsivenessAutomationTests(unittest.TestCase):
         self.assertEqual(result["scroll_interval_count"], 2)
         self.assertEqual(result["hitch_ms_per_s"], 0)
         self.assertEqual(result["origin_request_count"], 0)
+        self.assertEqual(result["action_to_image_success_terminal_ms"], 10)
+        self.assertEqual(result["action_to_view_presented_ms"], 11)
+        self.assertEqual(
+            result["semantic_scenarios"]["trainee-home-diet-image"][
+                "marker_counts"
+            ],
+            {
+                "action_begin": 1,
+                "image_success_terminal": 1,
+                "view_presented": 1,
+            },
+        )
+
+    def test_trainer_warm_trace_extracts_domain_and_image_semantics(self):
+        result = EXTRACTOR.extract(
+            signpost_exports(
+                screen="trainer-home",
+                variant="cache-enabled",
+                run_id="trainer-run",
+            ),
+            metadata(
+                screen="trainer-home",
+                variant="cache-enabled",
+                run_id="trainer-run",
+            ),
+            metrics(
+                screen="trainer-home",
+                run_id="trainer-run",
+                variant="cache-enabled",
+            ),
+        )
+
+        self.assertTrue(result["valid"], result["invalid_reasons"])
+        self.assertEqual(result["trainer_domain_action_to_ready_ms"], 3)
+        self.assertEqual(
+            result["trainer_domain_action_to_view_presented_ms"],
+            20,
+        )
+        self.assertEqual(result["action_to_image_success_terminal_ms"], 18)
+        self.assertEqual(result["action_to_view_presented_ms"], 20)
+        self.assertEqual(
+            result["trainer_domain_repository_outcomes"],
+            ["fresh_hit"],
+        )
+        self.assertEqual(result["trainer_domain_api_origin_request_count"], 0)
+        self.assertEqual(result["image_cache_source"], "memory")
+
+    def test_cache_bypass_requires_exact_warm_origin_request_count(self):
+        result = EXTRACTOR.extract(
+            signpost_exports(variant="cache-bypass"),
+            metadata(variant="cache-bypass"),
+            metrics(waves=2),
+        )
+
+        self.assertTrue(result["valid"], result["invalid_reasons"])
+        self.assertEqual(result["origin_request_count"], 3)
+
+        invalid = EXTRACTOR.extract(
+            signpost_exports(variant="cache-bypass"),
+            metadata(variant="cache-bypass"),
+            metrics(waves=1),
+        )
+
+        self.assertFalse(invalid["valid"])
+        self.assertIn(
+            "selected image origin request count is 0, expected 3",
+            invalid["invalid_reasons"],
+        )
+
+    def test_cache_enabled_cold_warmup_does_not_apply_warm_cache_contract(self):
+        cold_metadata = metadata(variant="cache-enabled")
+        cold_metadata.update({
+            "cacheState": "cold",
+            "selectedScenarioOrdinal": 1,
+            "expectedScrollIntervals": 0,
+            "requireSemanticMarkers": False,
+        })
+
+        result = EXTRACTOR.extract(
+            signpost_exports(variant="cache-enabled"),
+            cold_metadata,
+            metrics(variant="cache-enabled"),
+        )
+
+        self.assertTrue(result["valid"], result["invalid_reasons"])
+        self.assertIsNone(result["image_cache_source"])
+
+    def test_missing_or_duplicate_warm_semantic_marker_is_invalid(self):
+        exports = signpost_exports()
+        root = ET.fromstring(exports["os-signpost"])
+        node = root.find(".//node")
+        semantic_rows = [
+            row
+            for row in node.findall("row")
+            if any(
+                cell.get("fmt") == "PerformanceSemanticMarker"
+                for cell in row
+            )
+        ]
+        image_terminal = next(
+            row
+            for row in semantic_rows
+            if any(
+                "marker= image_success_terminal" in cell.get("fmt", "")
+                for cell in row
+            )
+        )
+        node.append(ET.fromstring(ET.tostring(image_terminal)))
+        view_row = next(
+            row
+            for row in semantic_rows
+            if any(
+                "marker= view_presented" in cell.get("fmt", "")
+                for cell in row
+            )
+        )
+        node.remove(view_row)
+        exports["os-signpost"] = ET.tostring(root)
+
+        result = EXTRACTOR.extract(exports, metadata(), metrics())
+
+        self.assertFalse(result["valid"])
+        self.assertIn(
+            "semantic marker counts are invalid for trainee-home-diet-image",
+            result["invalid_reasons"],
+        )
 
     def test_missing_completion_and_wrong_identity_are_invalid(self):
         broken = metadata(variant="existing-candidate")
@@ -697,6 +941,127 @@ class ImageResponsivenessAutomationTests(unittest.TestCase):
         self.assertEqual(result["confirmation_order"], ["AB"])
         self.assertEqual(result["source_identity"], source_identity())
         self.assertTrue(all("run_ids" not in group for group in result["groups"]))
+
+    def test_aggregator_accepts_portfolio_cache_runtime_mapping(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            for position, (variant, label) in enumerate(
+                (("cache-bypass", "A"), ("cache-enabled", "B")),
+                start=1,
+            ):
+                for cache_state in ("cold", "same-session-warm"):
+                    self.write_aggregate_sample(
+                        base,
+                        f"{label}-01",
+                        variant=variant,
+                        cache_state=cache_state,
+                        run_id=(
+                            f"{RESPONSIVENESS_PILOT_COHORT}-"
+                            f"p{position:02d}-{label.lower()}-a01"
+                        ),
+                    )
+                    if cache_state == "same-session-warm":
+                        path = base / f"{label}-01" / "warm.json"
+                        sample = json.loads(path.read_text())
+                        sample.update({
+                            "action_to_image_success_terminal_ms": 80,
+                            "action_to_view_presented_ms": 90,
+                            "origin_response_bytes": 100,
+                        })
+                        path.write_text(json.dumps(sample))
+
+            result = AGGREGATOR.aggregate(
+                base,
+                expected_per_group=1,
+                expected_variants=("cache-bypass", "cache-enabled"),
+                expected_screen="trainee-home",
+                expected_label_variants={
+                    "A": "cache-bypass",
+                    "B": "cache-enabled",
+                },
+                expected_cohort_id=RESPONSIVENESS_PILOT_COHORT,
+                expected_sequence=("A", "B"),
+            )
+
+        self.assertTrue(result["complete"], result["identity_errors"])
+        self.assertEqual(
+            AGGREGATOR.frozen_execution_sequence(("A", "B"), 10),
+            tuple("ABBABAABABBAABABBABA"),
+        )
+        self.assertEqual(
+            AGGREGATOR.frozen_execution_sequence(("A", "B"), 15),
+            tuple("ABBABAABABBAABABBABAABBABAABAB"),
+        )
+
+    def test_trainer_cache_runtime_aggregate_preserves_domain_request_metrics(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            for position, (variant, label, api_count) in enumerate(
+                (
+                    ("cache-bypass", "A", 1),
+                    ("cache-enabled", "B", 0),
+                ),
+                start=1,
+            ):
+                for cache_state in ("cold", "same-session-warm"):
+                    self.write_aggregate_sample(
+                        base,
+                        f"{label}-01",
+                        variant=variant,
+                        cache_state=cache_state,
+                        run_id=(
+                            "trainer-home-responsiveness-pilot-20260415-120000-"
+                            f"p{position:02d}-{label.lower()}-a01"
+                        ),
+                        screen="trainer-home",
+                    )
+                    if cache_state == "same-session-warm":
+                        path = base / f"{label}-01" / "warm.json"
+                        sample = json.loads(path.read_text())
+                        sample.update({
+                            "action_to_image_success_terminal_ms": 80,
+                            "action_to_view_presented_ms": 90,
+                            "trainer_domain_action_to_ready_ms": 70,
+                            "trainer_domain_action_to_view_presented_ms": 90,
+                            "origin_response_bytes": 600,
+                            "trainer_domain_api_origin_request_count": api_count,
+                            "trainer_domain_api_response_bytes": 500 * api_count,
+                        })
+                        path.write_text(json.dumps(sample))
+
+            result = AGGREGATOR.aggregate(
+                base,
+                expected_per_group=1,
+                expected_variants=("cache-bypass", "cache-enabled"),
+                expected_screen="trainer-home",
+                expected_label_variants={
+                    "A": "cache-bypass",
+                    "B": "cache-enabled",
+                },
+                expected_cohort_id=(
+                    "trainer-home-responsiveness-pilot-20260415-120000"
+                ),
+                expected_sequence=("A", "B"),
+            )
+
+        self.assertTrue(result["complete"], result["identity_errors"])
+        warm_groups = {
+            group["variant"]: group
+            for group in result["groups"]
+            if group["cache_state"] == "same-session-warm"
+        }
+        self.assertEqual(
+            warm_groups["cache-bypass"]["metrics"][
+                "trainer_domain_api_origin_request_count"
+            ]["p50"],
+            1,
+        )
+        self.assertEqual(
+            warm_groups["cache-enabled"]["metrics"][
+                "trainer_domain_api_response_bytes"
+            ]["p50"],
+            0,
+        )
 
     def test_aggregator_rejects_mixed_source_identity(self):
         with tempfile.TemporaryDirectory() as directory:
