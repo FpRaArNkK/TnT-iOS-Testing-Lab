@@ -27,6 +27,8 @@ enum ImagePerformanceVariant: String, Sendable {
     case historicalBaseline = "historical-baseline", existingCandidate = "existing-candidate"
     case currentBaseline = "current-baseline"
     case newCandidate = "new-candidate"
+    case cacheBypass = "cache-bypass"
+    case cacheEnabled = "cache-enabled"
 }
 
 struct ImagePerformanceRuntimeConfiguration: Equatable, Sendable {
@@ -54,6 +56,9 @@ struct ImagePerformanceRuntimeConfiguration: Equatable, Sendable {
     }
     var usesTraineeCurrentBaseline: Bool {
         screen == .traineeHome && variant == .currentBaseline
+    }
+    var shouldBypassCacheRead: Bool {
+        isEnabled && variant == .cacheBypass
     }
 
     init(
@@ -122,7 +127,9 @@ struct ImagePerformanceRuntimeConfiguration: Equatable, Sendable {
     ) -> Bool {
         switch (screen, variant) {
         case (.trainerHome, .historicalBaseline), (.trainerHome, .existingCandidate),
-             (.traineeHome, .currentBaseline), (.traineeHome, .newCandidate):
+             (.traineeHome, .currentBaseline), (.traineeHome, .newCandidate),
+             (.trainerHome, .cacheBypass), (.trainerHome, .cacheEnabled),
+             (.traineeHome, .cacheBypass), (.traineeHome, .cacheEnabled):
             true
         default:
             false
@@ -292,7 +299,11 @@ final class ImagePerformanceScenarioRecorder {
                 name: "ScenarioImagesTerminal",
                 attributes: terminalAttributes
             )
-            ImagePerformanceResponsivenessAutomationController.shared.consumeTerminal(screen: screen)
+            ImagePerformanceResponsivenessAutomationController.shared.consumeTerminal(
+                screen: screen,
+                succeeded: state.failureCount == 0
+                    && state.successCount == state.expectedResourceIDs.count
+            )
         }
 
         scenarios[screen] = state

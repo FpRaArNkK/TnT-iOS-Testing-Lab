@@ -117,8 +117,10 @@ final class ImagePerformanceResponsivenessAutomationController {
 
     private var state: ImagePerformanceResponsivenessAutomationState = .init()
     private var automationTask: Task<Void, Never>?
+    private var measuredReentryActive: Bool = false
+    private var trainerDomainReadyRecorded: Bool = false
 
-    func consumeTerminal(screen: ImagePerformanceScreen) {
+    func consumeTerminal(screen: ImagePerformanceScreen, succeeded: Bool) {
         guard ImagePerformanceMeasurementRuntime.configuration.shouldAutomateResponsiveness,
               ImagePerformanceMeasurementRuntime.configuration.screen == screen,
               let decision: ImagePerformanceResponsivenessAutomationDecision = state.consumeTerminal() else {
@@ -140,6 +142,10 @@ final class ImagePerformanceResponsivenessAutomationController {
 
                 try? await Task.sleep(nanoseconds: Self.navigationDelayNanoseconds)
                 guard !Task.isCancelled else { return }
+                ScreenUseCasePerformanceDomainBypassGate.activateIfNeeded()
+                ScreenUseCasePerformanceImageBypassGate.shared.activate()
+                self?.measuredReentryActive = true
+                self?.recordActionBegin(screen: screen)
                 switch screen {
                 case .trainerHome:
                     NotificationCenter.default.post(name: .imagePerformanceSelectTrainerHome, object: nil)
@@ -150,6 +156,7 @@ final class ImagePerformanceResponsivenessAutomationController {
             }
 
         case .measureScroll:
+            recordMeasuredTerminal(screen: screen, succeeded: succeeded)
             automationTask = Task { [weak self] in
                 try? await Task.sleep(nanoseconds: Self.preScrollDelayNanoseconds)
                 guard !Task.isCancelled else { return }
@@ -168,6 +175,63 @@ final class ImagePerformanceResponsivenessAutomationController {
                 self?.automationTask = nil
             }
         }
+    }
+
+    func recordTrainerDomainReady() {
+        guard measuredReentryActive,
+              !trainerDomainReadyRecorded,
+              ImagePerformanceMeasurementRuntime.configuration.screen == .trainerHome else {
+            return
+        }
+        trainerDomainReadyRecorded = true
+        recordSemantic(.domainReady, scenario: "trainer-home-domain")
+    }
+
+    private func recordActionBegin(screen: ImagePerformanceScreen) {
+        scenarios(for: screen).forEach { scenario in
+            recordSemantic(.actionBegin, scenario: scenario)
+        }
+    }
+
+    private func recordMeasuredTerminal(
+        screen: ImagePerformanceScreen,
+        succeeded: Bool
+    ) {
+        guard measuredReentryActive else { return }
+        let imageScenario: String
+        switch screen {
+        case .trainerHome:
+            imageScenario = "trainer-home-profile-image"
+            recordSemantic(.viewPresented, scenario: "trainer-home-domain")
+        case .traineeHome:
+            imageScenario = "trainee-home-diet-image"
+        }
+        if succeeded {
+            recordSemantic(.imageSuccessTerminal, scenario: imageScenario)
+        }
+        recordSemantic(.viewPresented, scenario: imageScenario)
+        measuredReentryActive = false
+    }
+
+    private func scenarios(for screen: ImagePerformanceScreen) -> [String] {
+        switch screen {
+        case .trainerHome:
+            ["trainer-home-domain", "trainer-home-profile-image"]
+        case .traineeHome:
+            ["trainee-home-diet-image"]
+        }
+    }
+
+    private func recordSemantic(
+        _ marker: PerformanceSemanticMarker,
+        scenario: String
+    ) {
+        PerformanceSemanticSignpost.record(
+            marker,
+            scenario: scenario,
+            variant: ImagePerformanceMeasurementRuntime.configuration.variant?.rawValue
+                ?? "invalid"
+        )
     }
 
     private func performScroll(screen: ImagePerformanceScreen, notification: Notification.Name) async {
@@ -348,7 +412,10 @@ enum ImagePerformanceMemorySignpost {
             .event,
             log: log,
             name: name,
-            "screen=%{public}@ variant=%{public}@ run_id=%{public}@ index=%{public}d footprint_bytes=%{public}llu peak_bytes=%{public}llu thermal=%{public}@",
+            """
+            screen=%{public}@ variant=%{public}@ run_id=%{public}@ index=%{public}d \
+            footprint_bytes=%{public}llu peak_bytes=%{public}llu thermal=%{public}@
+            """,
             screen.rawValue as NSString,
             identity.variant as NSString,
             identity.runID as NSString,
@@ -359,7 +426,6 @@ enum ImagePerformanceMemorySignpost {
         )
     }
 }
-
 
 struct ImagePerformanceTraceIdentity {
     let variant: String

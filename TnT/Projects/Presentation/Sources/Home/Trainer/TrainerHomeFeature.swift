@@ -272,6 +272,12 @@ public struct TrainerHomeFeature {
                 case .settingSessionList(let list):
                     state.tappedsessionInfo = list
                     screenPerformanceMetricsRecorder.mark(screen: "trainer_home", marker: "content_ready")
+                    #if TNT_PERFORMANCE_VARIANTS
+                    Task { @MainActor in
+                        ImagePerformanceResponsivenessAutomationController.shared
+                            .recordTrainerDomainReady()
+                    }
+                    #endif
                     return .none
                 }
             case .setNavigating:

@@ -65,6 +65,7 @@ final class ScreenCacheAutomationController {
                 guard let self else { return }
                 journeySignpostID = ScreenUseCasePerformanceSignpost.beginDietJourney()
                 homeSignpostID = ScreenUseCasePerformanceSignpost.beginDietHomeReentry()
+                recordSemantic(.actionBegin, screen: .dietReentry)
                 recordMarker(screen: .dietReentry, marker: "journey_started", phase: "home_reentry")
                 postAfterYield(name: .screenCachePerformanceSelectTraineeHome)
             }
@@ -87,8 +88,19 @@ final class ScreenCacheAutomationController {
                 guard let self else { return }
                 ScreenUseCasePerformanceImageBypassGate.shared.activate()
                 myPageSignpostID = ScreenUseCasePerformanceSignpost.beginMyPageReentry()
+                recordSemantic(.actionBegin, screen: .myPageReentry)
                 recordMarker(screen: .myPageReentry, marker: "journey_started", phase: "my_page_reentry")
                 postAfterYield(name: .screenCachePerformanceSelectTraineeMyPage)
+            }
+
+        case .recordDomainReady:
+            if let screen: ScreenUseCasePerformanceScreen = configuration.screen {
+                recordSemantic(.domainReady, screen: screen)
+            }
+
+        case .recordImageSuccessTerminal:
+            if let screen: ScreenUseCasePerformanceScreen = configuration.screen {
+                recordSemantic(.imageSuccessTerminal, screen: screen)
             }
 
         case .completeDiet(let imageSucceeded):
@@ -100,6 +112,7 @@ final class ScreenCacheAutomationController {
                 ScreenUseCasePerformanceSignpost.endDietJourney(journeySignpostID)
                 self.journeySignpostID = nil
             }
+            recordSemantic(.viewPresented, screen: .dietReentry)
             recordTerminal(screen: .dietReentry, imageSucceeded: imageSucceeded)
 
         case .completeMyPage(let imageSucceeded):
@@ -107,8 +120,20 @@ final class ScreenCacheAutomationController {
                 ScreenUseCasePerformanceSignpost.endMyPageReentry(myPageSignpostID)
                 self.myPageSignpostID = nil
             }
+            recordSemantic(.viewPresented, screen: .myPageReentry)
             recordTerminal(screen: .myPageReentry, imageSucceeded: imageSucceeded)
         }
+    }
+
+    private func recordSemantic(
+        _ marker: PerformanceSemanticMarker,
+        screen: ScreenUseCasePerformanceScreen
+    ) {
+        PerformanceSemanticSignpost.record(
+            marker,
+            scenario: screen.rawValue,
+            variant: configuration.variant?.rawValue ?? "invalid"
+        )
     }
 
     private func recordMarker(
