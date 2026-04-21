@@ -357,6 +357,28 @@ final class NetworkServicePolicyTests: XCTestCase {
             )
         )
     }
+
+    func test_screenCachePolicy_measurementBuild_acceptsImageCacheBypassVariant() {
+        var environment: [String: String] = completeMeasurementEnvironment(
+            cacheNamespace: "measurement-cache"
+        )
+        environment["TNT_IMAGE_PERFORMANCE_VARIANT"] = "cache-bypass"
+
+        XCTAssertTrue(
+            ScreenCacheMeasurementPolicy.shouldBypassCacheRead(
+                environment: environment,
+                measuredPhaseActive: true
+            )
+        )
+
+        environment["TNT_IMAGE_PERFORMANCE_VARIANT"] = "cache-enabled"
+        XCTAssertFalse(
+            ScreenCacheMeasurementPolicy.shouldBypassCacheRead(
+                environment: environment,
+                measuredPhaseActive: true
+            )
+        )
+    }
     #endif
 
     #if TNT_REAL_DEVICE_PERFORMANCE_MEASUREMENT

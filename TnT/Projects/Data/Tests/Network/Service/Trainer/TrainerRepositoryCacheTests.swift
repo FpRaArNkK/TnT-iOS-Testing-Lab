@@ -113,6 +113,35 @@ final class TrainerRepositoryCacheTests: XCTestCase {
         XCTAssertEqual(networkService.requestedPaths, ["/lessons/2026-03-24"])
     }
 
+    func test_getDateSessionList_measurementBypass_ignoresFreshCacheWithoutBypassingMonthlyCache() async throws {
+        let cacheStore: FakeTrainerDomainCacheStore = FakeTrainerDomainCacheStore()
+        let networkService: CacheFakeTrainerNetworkService = CacheFakeTrainerNetworkService()
+        let cacheEnabled: TrainerRepositoryImpl = makeSUT(
+            networkService: networkService,
+            cacheStore: cacheStore
+        )
+
+        _ = try await cacheEnabled.getDateSessionList(date: "2026-03-24")
+        _ = try await cacheEnabled.getMonthlyLessonList(year: 2026, month: 7)
+
+        let bypass: TrainerRepositoryImpl = makeSUT(
+            networkService: networkService,
+            cacheStore: cacheStore,
+            shouldBypassDateSessionCacheRead: { true }
+        )
+        _ = try await bypass.getDateSessionList(date: "2026-03-24")
+        _ = try await bypass.getMonthlyLessonList(year: 2026, month: 7)
+
+        XCTAssertEqual(
+            networkService.requestedPaths,
+            [
+                "/lessons/2026-03-24",
+                "/lessons/calendar",
+                "/lessons/2026-03-24"
+            ]
+        )
+    }
+
     func test_getMonthlyLessonList_returnsStaleCacheWhenNetworkFails() async throws {
         let cacheStore: FakeTrainerDomainCacheStore = FakeTrainerDomainCacheStore()
         await cacheStore.setStaleMonthlyLessons([
@@ -386,14 +415,16 @@ private extension TrainerRepositoryCacheTests {
         networkService: CacheFakeTrainerNetworkService,
         cacheStore: FakeTrainerDomainCacheStore,
         sessionTokenClient: SessionTokenClient = .init(readSessionId: { "session-A" }),
-        cacheMetricsRecorder: RepositoryCacheMetricsRecorder = .noop
+        cacheMetricsRecorder: RepositoryCacheMetricsRecorder = .noop,
+        shouldBypassDateSessionCacheRead: @escaping @Sendable () -> Bool = { false }
     ) -> TrainerRepositoryImpl {
         TrainerRepositoryImpl(
             networkService: networkService,
             cacheStore: cacheStore,
             sessionTokenClient: sessionTokenClient,
             cacheMetricsRecorder: cacheMetricsRecorder,
-            cacheFreshTimeInterval: 60 * 5
+            cacheFreshTimeInterval: 60 * 5,
+            shouldBypassDateSessionCacheRead: shouldBypassDateSessionCacheRead
         )
     }
 }

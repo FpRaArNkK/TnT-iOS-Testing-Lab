@@ -14,6 +14,10 @@ import XCTest
 final class TraineeRepositoryCacheTests: XCTestCase {
     #if TNT_REAL_DEVICE_PERFORMANCE_MEASUREMENT
     func test_screenMeasurementBypass_readsNetworkEveryTimeAndKeepsWritingSnapshots() async throws {
+        let measuredPhaseKey: String = "TNT_SCREEN_CACHE_PERFORMANCE_MEASURED_PHASE_ACTIVE"
+        UserDefaults.standard.set(true, forKey: measuredPhaseKey)
+        defer { UserDefaults.standard.removeObject(forKey: measuredPhaseKey) }
+
         let networkService: FakeTraineeNetworkService = FakeTraineeNetworkService(
             activeDateListResultData: Data("""
             {"ptLessonDates":["2026-03-24"]}
