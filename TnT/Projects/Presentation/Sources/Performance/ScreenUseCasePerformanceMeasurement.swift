@@ -174,8 +174,11 @@ enum ScreenUseCasePerformanceDomainBypassGate {
     }
 
     static func activateIfNeeded() {
+        let shouldBypassCacheRead: Bool =
+            ScreenCacheMeasurementRuntime.configuration.shouldBypassCacheRead
+            || ImagePerformanceMeasurementRuntime.configuration.shouldBypassCacheRead
         UserDefaults.standard.set(
-            ScreenCacheMeasurementRuntime.configuration.shouldBypassCacheRead,
+            shouldBypassCacheRead,
             forKey: measuredPhaseActiveKey
         )
     }
@@ -203,7 +206,10 @@ final class ScreenUseCasePerformanceImageBypassGate: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         return active
-            && ScreenCacheMeasurementRuntime.configuration.shouldBypassCacheRead
+            && (
+                ScreenCacheMeasurementRuntime.configuration.shouldBypassCacheRead
+                || ImagePerformanceMeasurementRuntime.configuration.shouldBypassCacheRead
+            )
     }
 }
 
@@ -243,6 +249,8 @@ enum ScreenUseCasePerformanceDecision: Equatable, Sendable {
     case beginMeasuredHomeReentry
     case beginMeasuredDietDetail(Int)
     case beginMeasuredMyPageReentry
+    case recordDomainReady
+    case recordImageSuccessTerminal
     case completeDiet(imageSucceeded: Bool)
     case completeMyPage(imageSucceeded: Bool)
 }
@@ -289,6 +297,8 @@ struct ScreenUseCasePerformanceAutomationState: Sendable {
     private var homeGate: HomeGate = .init()
     private var myPageGate: ScreenGate = .init()
     private var dietGate: ScreenGate = .init()
+    private var recordedDomainReady: Bool = false
+    private var recordedImageSuccessTerminal: Bool = false
 
     init(screen: ScreenUseCasePerformanceScreen, dietID: Int?) {
         self.screen = screen
@@ -337,9 +347,16 @@ struct ScreenUseCasePerformanceAutomationState: Sendable {
             return [.beginMeasuredDietDetail(dietID)]
 
         case (.dietReentry, .waitingMeasuredDiet):
-            guard dietGate.isReady else { return [] }
-            step = .complete
-            return [.completeDiet(imageSucceeded: dietGate.imageSucceeded)]
+            var decisions: [ScreenUseCasePerformanceDecision] = measuredMarkerDecisions(
+                event,
+                contentReadyEvent: .dietContentReady,
+                imageTerminalEvent: .dietImageTerminal(succeeded: true)
+            )
+            if dietGate.isReady {
+                step = .complete
+                decisions.append(.completeDiet(imageSucceeded: dietGate.imageSucceeded))
+            }
+            return decisions
 
         case (.myPageReentry, .waitingInitialHome):
             guard homeGate.isReady else { return [] }
@@ -360,9 +377,16 @@ struct ScreenUseCasePerformanceAutomationState: Sendable {
             return [.beginMeasuredMyPageReentry]
 
         case (.myPageReentry, .waitingMeasuredMyPage):
-            guard myPageGate.isReady else { return [] }
-            step = .complete
-            return [.completeMyPage(imageSucceeded: myPageGate.imageSucceeded)]
+            var decisions: [ScreenUseCasePerformanceDecision] = measuredMarkerDecisions(
+                event,
+                contentReadyEvent: .myPageContentReady,
+                imageTerminalEvent: .myPageImageTerminal(succeeded: true)
+            )
+            if myPageGate.isReady {
+                step = .complete
+                decisions.append(.completeMyPage(imageSucceeded: myPageGate.imageSucceeded))
+            }
+            return decisions
 
         default:
             return []
@@ -396,6 +420,66 @@ struct ScreenUseCasePerformanceAutomationState: Sendable {
         case .dietDisappeared:
             break
         }
+    }
+
+    private mutating func measuredMarkerDecisions(
+        _ event: ScreenUseCasePerformanceEvent,
+        contentReadyEvent: ScreenUseCasePerformanceEvent,
+        imageTerminalEvent: ScreenUseCasePerformanceEvent
+    ) -> [ScreenUseCasePerformanceDecision] {
+        var decisions: [ScreenUseCasePerformanceDecision] = []
+        if event == contentReadyEvent, !recordedDomainReady {
+            recordedDomainReady = true
+            decisions.append(.recordDomainReady)
+        }
+        if event == imageTerminalEvent, !recordedImageSuccessTerminal {
+            recordedImageSuccessTerminal = true
+            decisions.append(.recordImageSuccessTerminal)
+        }
+        return decisions
+    }
+}
+
+enum PerformanceSemanticMarker: String, Sendable {
+    case actionBegin = "action_begin"
+    case domainReady = "domain_ready"
+    case imageSuccessTerminal = "image_success_terminal"
+    case viewPresented = "view_presented"
+}
+
+enum PerformanceSemanticSignpost {
+    private static let log: OSLog = OSLog(
+        subsystem: "com.parkminseo.TnTTestingLab",
+        category: .pointsOfInterest
+    )
+
+    static func record(
+        _ marker: PerformanceSemanticMarker,
+        scenario: String,
+        variant: String
+    ) {
+        let runID: String =
+            ProcessInfo.processInfo.environment["TNT_PERFORMANCE_MEASUREMENT_RUN_ID"]
+            ?? "missing"
+        os_signpost(
+            .event,
+            log: log,
+            name: "PerformanceSemanticMarker",
+            "marker=%{public}@ scenario=%{public}@ variant=%{public}@ run_id=%{public}@",
+            marker.rawValue as NSString,
+            scenario as NSString,
+            variant as NSString,
+            runID as NSString
+        )
+        PerformanceMetricLog.emit(
+            kind: "semantic",
+            name: marker.rawValue,
+            attributes: [
+                "scenario": scenario,
+                "variant": variant,
+                "run.id": runID
+            ]
+        )
     }
 }
 #endif

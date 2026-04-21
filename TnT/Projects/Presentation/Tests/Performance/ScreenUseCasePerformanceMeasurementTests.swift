@@ -109,10 +109,13 @@ final class ScreenUseCasePerformanceMeasurementTests: XCTestCase {
             [.beginMeasuredDietDetail(101)]
         )
         XCTAssertEqual(sut.consume(.dietAppeared), [])
-        XCTAssertEqual(sut.consume(.dietContentReady), [])
+        XCTAssertEqual(sut.consume(.dietContentReady), [.recordDomainReady])
         XCTAssertEqual(
             sut.consume(.dietImageTerminal(succeeded: true)),
-            [.completeDiet(imageSucceeded: true)]
+            [
+                .recordImageSuccessTerminal,
+                .completeDiet(imageSucceeded: true)
+            ]
         )
     }
 
@@ -135,11 +138,46 @@ final class ScreenUseCasePerformanceMeasurementTests: XCTestCase {
             [.beginMeasuredMyPageReentry]
         )
         XCTAssertEqual(sut.consume(.myPageAppeared), [])
-        XCTAssertEqual(sut.consume(.myPageImageTerminal(succeeded: true)), [])
+        XCTAssertEqual(
+            sut.consume(.myPageImageTerminal(succeeded: true)),
+            [.recordImageSuccessTerminal]
+        )
         XCTAssertEqual(
             sut.consume(.myPageContentReady),
-            [.completeMyPage(imageSucceeded: true)]
+            [
+                .recordDomainReady,
+                .completeMyPage(imageSucceeded: true)
+            ]
         )
+    }
+
+    func test_measuredSemanticMarkers_areEmittedOnlyOnceForDuplicateEvents() {
+        var sut: ScreenUseCasePerformanceAutomationState = .init(
+            screen: .myPageReentry,
+            dietID: nil
+        )
+
+        _ = sut.consume(.homeAppeared)
+        _ = sut.consume(.homeContentReady(dietIDs: []))
+        _ = sut.consume(.homeActiveDatesReady)
+        _ = sut.consume(.myPageAppeared)
+        _ = sut.consume(.myPageContentReady)
+        _ = sut.consume(.myPageImageTerminal(succeeded: true))
+        _ = sut.consume(.homeAppeared)
+        _ = sut.consume(.homeContentReady(dietIDs: []))
+        _ = sut.consume(.homeActiveDatesReady)
+        _ = sut.consume(.myPageAppeared)
+
+        XCTAssertEqual(sut.consume(.myPageContentReady), [.recordDomainReady])
+        XCTAssertEqual(sut.consume(.myPageContentReady), [])
+        XCTAssertEqual(
+            sut.consume(.myPageImageTerminal(succeeded: true)),
+            [
+                .recordImageSuccessTerminal,
+                .completeMyPage(imageSucceeded: true)
+            ]
+        )
+        XCTAssertEqual(sut.consume(.myPageImageTerminal(succeeded: true)), [])
     }
 
     func test_myPageAutomation_ignoresPlaceholderFailureBeforeContentReady() {

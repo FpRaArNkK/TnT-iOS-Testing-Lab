@@ -109,6 +109,36 @@ final class ScreenPerformanceMetricsRecorderTests: XCTestCase {
         XCTAssertFalse(sut.usesTraineeCurrentBaseline)
     }
 
+    func test_imagePerformanceRuntimeConfiguration_acceptsCacheVariantsForBothScreens() {
+        let trainerBypass: ImagePerformanceRuntimeConfiguration = .init(
+            arguments: [
+                "TnTApp",
+                "-TNTImagePerformanceScreen",
+                "trainer-home",
+                "-TNTImagePerformanceVariant",
+                "cache-bypass"
+            ],
+            environment: [:]
+        )
+        let traineeEnabled: ImagePerformanceRuntimeConfiguration = .init(
+            arguments: [
+                "TnTApp",
+                "-TNTImagePerformanceScreen",
+                "trainee-home",
+                "-TNTImagePerformanceVariant",
+                "cache-enabled"
+            ],
+            environment: [:]
+        )
+
+        XCTAssertEqual(trainerBypass.variant, .cacheBypass)
+        XCTAssertTrue(trainerBypass.shouldBypassCacheRead)
+        XCTAssertFalse(trainerBypass.usesTrainerHistoricalBaseline)
+        XCTAssertEqual(traineeEnabled.variant, .cacheEnabled)
+        XCTAssertFalse(traineeEnabled.shouldBypassCacheRead)
+        XCTAssertFalse(traineeEnabled.usesTraineeCurrentBaseline)
+    }
+
     func test_imagePerformanceRuntimeConfiguration_rejectsInvalidMeasurementDate() {
         let sut: ImagePerformanceRuntimeConfiguration = .init(
             arguments: [
