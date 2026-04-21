@@ -21,6 +21,7 @@ public struct TrainerRepositoryImpl: TrainerRepository {
     private let sessionCacheClient: SessionDomainCacheClient
     private let cacheFreshTimeInterval: TimeInterval
     private let cacheStaleFallbackTimeInterval: TimeInterval
+    private let shouldBypassDateSessionCacheRead: @Sendable () -> Bool
     
     public init() {
         self.init(
@@ -39,7 +40,12 @@ public struct TrainerRepositoryImpl: TrainerRepository {
         cacheMetricsRecorder: RepositoryCacheMetricsRecorder = .noop,
         sessionCacheClient: SessionDomainCacheClient = .noop,
         cacheFreshTimeInterval: TimeInterval = 60 * 5,
-        cacheStaleFallbackTimeInterval: TimeInterval = 60 * 60 * 24
+        cacheStaleFallbackTimeInterval: TimeInterval = 60 * 60 * 24,
+        shouldBypassDateSessionCacheRead: @escaping @Sendable () -> Bool = {
+            ScreenCacheMeasurementPolicy.shouldBypassCacheRead(
+                environment: ProcessInfo.processInfo.environment
+            )
+        }
     ) {
         self.networkService = networkService
         self.cacheStore = cacheStore
@@ -48,6 +54,7 @@ public struct TrainerRepositoryImpl: TrainerRepository {
         self.sessionCacheClient = sessionCacheClient
         self.cacheFreshTimeInterval = cacheFreshTimeInterval
         self.cacheStaleFallbackTimeInterval = cacheStaleFallbackTimeInterval
+        self.shouldBypassDateSessionCacheRead = shouldBypassDateSessionCacheRead
     }
     
     public func getVerifyInvitationCode(code: String) async throws -> InvitationCodeVerificationEntity {
@@ -76,9 +83,11 @@ public struct TrainerRepositoryImpl: TrainerRepository {
     
     public func getDateSessionList(date: String) async throws -> GetDateSessionListEntity {
         let namespace: String? = cacheNamespace
+        let bypassCacheRead: Bool = shouldBypassDateSessionCacheRead()
         let writePermit: SessionCacheWritePermit? = await sessionCacheClient.makeWritePermit(namespace: namespace)
 
-        if let namespace,
+        if !bypassCacheRead,
+           let namespace,
            let cached: GetDateSessionListEntity = try? await sessionCacheClient.loadIfAccessible(
             namespace: namespace,
             operation: {
@@ -93,7 +102,10 @@ public struct TrainerRepositoryImpl: TrainerRepository {
             return cached
         }
 
-        recordCacheMetric("trainer.date_session_list", outcome: namespace == nil ? "bypass" : "fresh_miss")
+        recordCacheMetric(
+            "trainer.date_session_list",
+            outcome: bypassCacheRead || namespace == nil ? "bypass" : "fresh_miss"
+        )
 
         do {
             let response: GetDateSessionListDTO = try await networkService.request(
@@ -116,7 +128,8 @@ public struct TrainerRepositoryImpl: TrainerRepository {
         } catch {
             guard error.allowsRepositoryStaleFallback else { throw error }
 
-            if let namespace,
+            if !bypassCacheRead,
+               let namespace,
                let cached: GetDateSessionListEntity = try? await sessionCacheClient.loadIfAccessible(
                 namespace: namespace,
                 operation: {

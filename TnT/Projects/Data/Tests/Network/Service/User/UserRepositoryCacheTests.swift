@@ -14,6 +14,10 @@ import XCTest
 final class UserRepositoryCacheTests: XCTestCase {
     #if TNT_REAL_DEVICE_PERFORMANCE_MEASUREMENT
     func test_screenMeasurementBypass_readsNetworkEveryTimeAndKeepsWritingSnapshot() async throws {
+        let measuredPhaseKey: String = "TNT_SCREEN_CACHE_PERFORMANCE_MEASURED_PHASE_ACTIVE"
+        UserDefaults.standard.set(true, forKey: measuredPhaseKey)
+        defer { UserDefaults.standard.removeObject(forKey: measuredPhaseKey) }
+
         let cacheStore: FakeUserDomainCacheStore = FakeUserDomainCacheStore()
         let networkService: CacheFakeUserNetworkService = CacheFakeUserNetworkService(
             myPageInfoResultData: makeMyPageResponseData(name: "network")
