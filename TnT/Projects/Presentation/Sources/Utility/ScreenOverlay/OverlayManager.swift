@@ -18,6 +18,7 @@ public final class OverlayManager: ObservableObject {
     
     /// ProgressView 표시 여부
     @Published var isProgressVisible: Bool = false
+    private var progressVisibilityCounter: ProgressVisibilityCounter = .init()
     
     /// 대기중인 토스트 큐
     private var toastQueue: [Toast] = []
@@ -155,7 +156,7 @@ extension OverlayManager {
     @objc private func handleShowProgressNotification(_ notification: Notification) {
         DispatchQueue.main.async {
             withAnimation {
-                self.isProgressVisible = true
+                self.isProgressVisible = self.progressVisibilityCounter.requestStarted()
             }
         }
     }
@@ -163,8 +164,22 @@ extension OverlayManager {
     @objc private func handleHideProgressNotification(_ notification: Notification) {
         DispatchQueue.main.async {
             withAnimation {
-                self.isProgressVisible = false
+                self.isProgressVisible = self.progressVisibilityCounter.requestFinished()
             }
         }
+    }
+}
+
+struct ProgressVisibilityCounter {
+    private var activeRequestCount: Int = 0
+
+    mutating func requestStarted() -> Bool {
+        activeRequestCount += 1
+        return true
+    }
+
+    mutating func requestFinished() -> Bool {
+        activeRequestCount = max(0, activeRequestCount - 1)
+        return activeRequestCount > 0
     }
 }
