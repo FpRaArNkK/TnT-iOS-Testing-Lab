@@ -94,7 +94,13 @@ public struct TraineeHomeFeature {
         /// 새로운 이벤트 추가
         case updateEvents([Date: Int])
         /// 해당 날짜 수업/기록 표시
-        case setContent(session: WorkoutListItemEntity?, records: [RecordListItemEntity])
+        case setContent(
+            requestedDate: String,
+            session: WorkoutListItemEntity?,
+            records: [RecordListItemEntity]
+        )
+        /// 콘텐츠 요청 실패를 진단하되 기존 화면은 유지합니다.
+        case contentLoadFailed
         /// 팝업 표시 처리
         case showPopUp
         /// 화면 진입 시 현재 연결 상태 적용
@@ -225,22 +231,56 @@ public struct TraineeHomeFeature {
                     let endDate = endDate.toString(format: .yyyyMMdd)
                     
                     return .run { send in
-                        let result: [Date] = try await traineeUseCase.getActiveDateList(startDate: startDate, endDate: endDate)
-                        
-                        let newEvents: [Date: Int] = result.reduce(into: [:]) { events, date in
-                            events[date] = 1
+                        do {
+                            let result: [Date] = try await traineeUseCase.getActiveDateList(
+                                startDate: startDate,
+                                endDate: endDate
+                            )
+
+                            let newEvents: [Date: Int] = result.reduce(into: [:]) { events, date in
+                                events[date] = 1
+                            }
+
+                            await send(.updateEvents(newEvents))
+                        } catch is CancellationError {
+                            return
+                        } catch {
+                            HomeContentLoadLog.failure(
+                                feature: "trainee_home",
+                                operation: "active_dates",
+                                error: error
+                            )
+                            await send(.contentLoadFailed)
                         }
-                        
-                        await send(.updateEvents(newEvents))
                     }
                     
                 case .getActiveDateDetail(let date):
-                    let date = date.toString(format: .yyyyMMdd)
+                    let requestedDate: String = date.toString(format: .yyyyMMdd)
                     return .run { send in
-                        let result: TraineeActiveDateDetailEntity = try await traineeUseCase.getActiveDateDetail(date: date)
-                        
-                        await send(.setContent(session: result.sessionInfo, records: result.records))
+                        do {
+                            let result: TraineeActiveDateDetailEntity = try await traineeUseCase.getActiveDateDetail(
+                                date: requestedDate
+                            )
+
+                            await send(
+                                .setContent(
+                                    requestedDate: requestedDate,
+                                    session: result.sessionInfo,
+                                    records: result.records
+                                )
+                            )
+                        } catch is CancellationError {
+                            return
+                        } catch {
+                            HomeContentLoadLog.failure(
+                                feature: "trainee_home",
+                                operation: "date_detail",
+                                error: error
+                            )
+                            await send(.contentLoadFailed)
+                        }
                     }
+                    .cancellable(id: CancelID.dateDetail, cancelInFlight: true)
                 }
                 
             case .updateEvents(let newEvents):
@@ -252,7 +292,10 @@ public struct TraineeHomeFeature {
                 #endif
                 return .none
                 
-            case let .setContent(sessionInfo, records):
+            case let .setContent(requestedDate, sessionInfo, records):
+                guard state.selectedDate.toString(format: .yyyyMMdd) == requestedDate else {
+                    return .none
+                }
                 state.sessionInfo = sessionInfo
                 state.records = records
                 #if TNT_PERFORMANCE_VARIANTS
@@ -270,6 +313,9 @@ public struct TraineeHomeFeature {
                     )
                 }
                 #endif
+                return .none
+
+            case .contentLoadFailed:
                 return .none
                 
             case .showPopUp:
@@ -293,21 +339,20 @@ public struct TraineeHomeFeature {
     }
 }
 
+private extension TraineeHomeFeature {
+    enum CancelID {
+        case dateDetail
+    }
+}
+
 extension TraineeHomeFeature {
     /// view\_currentPage가 업데이트 되었을 때 호출됩니다
     /// 달이 변경되는 경우 새로운 달력 데이터를 불러오기 위한 API를 호출합니다
     func currentPageUpdated(state: inout State) -> Effect<Action> {
-        let newPage = state.view_currentPage
-        let newMonth = newPage.toString(format: .yyyyMM)
-
-        // 이전에 불러온 년/달과 같은 경우 API 호출 생략
-//        guard !state.loadedMonths.contains(newMonth) else { return .none }
-//            state.loadedMonths.insert(newMonth)
-
-
+        let newPage: Date = state.view_currentPage
         // API 호출할 범위 설정
-        let calendar = Calendar.current
-        let components = calendar.dateComponents([.year, .month], from: newPage)
+        let calendar: Calendar = Calendar.current
+        let components: DateComponents = calendar.dateComponents([.year, .month], from: newPage)
         guard let firstDayOfMonth = calendar.date(from: components),
               let startDate = calendar.date(byAdding: DateComponents(month: -1, day: 20), to: firstDayOfMonth),
               let endDate = calendar.date(byAdding: DateComponents(month: 1, day: 7), to: firstDayOfMonth)

@@ -63,6 +63,7 @@ final class TrainerHomeFeatureTests: XCTestCase {
         store.exhaustivity = .off
 
         await store.send(.view(.fetchMonthlyLessons(year: 2025, month: 1)))
+        await store.receive(\.contentLoadFailed)
         await store.finish()
 
         XCTAssertEqual(store.state.events, [existingDate: 2])
@@ -73,14 +74,21 @@ final class TrainerHomeFeatureTests: XCTestCase {
         let metricsRecorder: ScreenPerformanceMetricsRecorderSpy = ScreenPerformanceMetricsRecorderSpy(now: fixedDate)
         let sessions: GetDateSessionListEntity = .init(count: 0, date: "2025-01-17", lessons: [])
         let store: TestStoreOf<TrainerHomeFeature> = TestStore(
-            initialState: TrainerHomeFeature.State()
+            initialState: TrainerHomeFeature.State(selectedDate: fixedDate)
         ) {
             TrainerHomeFeature()
         } withDependencies: {
             $0.screenPerformanceMetricsRecorder = metricsRecorder.recorder
         }
 
-        await store.send(.view(.settingSessionList(sessions: sessions))) { state in
+        await store.send(
+            .view(
+                .settingSessionList(
+                    requestedDate: sessions.date,
+                    sessions: sessions
+                )
+            )
+        ) { state in
             state.tappedsessionInfo = sessions
         }
 
@@ -91,6 +99,190 @@ final class TrainerHomeFeatureTests: XCTestCase {
                 timestamp: fixedDate
             )
         ])
+    }
+
+    func test_settingSessionList_ignoresResponseForPreviouslySelectedDate() async {
+        let selectedDate: Date = Calendar.current.date(
+            from: DateComponents(year: 2025, month: 1, day: 18)
+        )!
+        let currentSessions: GetDateSessionListEntity = .init(
+            count: 0,
+            date: "2025-01-18",
+            lessons: []
+        )
+        let staleSessions: GetDateSessionListEntity = .init(
+            count: 1,
+            date: "2025-01-17",
+            lessons: []
+        )
+        let store: TestStoreOf<TrainerHomeFeature> = TestStore(
+            initialState: TrainerHomeFeature.State(
+                selectedDate: selectedDate,
+                tappedsessionInfo: currentSessions
+            )
+        ) {
+            TrainerHomeFeature()
+        }
+
+        await store.send(
+            .view(
+                .settingSessionList(
+                    requestedDate: "2025-01-17",
+                    sessions: staleSessions
+                )
+            )
+        )
+
+        XCTAssertEqual(store.state.tappedsessionInfo, currentSessions)
+    }
+
+    func test_selectedDateChange_keepsLatestSessionsWhenPreviousRequestFinishesLast() async {
+        let firstDate: Date = Calendar.current.date(
+            from: DateComponents(year: 2025, month: 1, day: 17)
+        )!
+        let secondDate: Date = Calendar.current.date(
+            from: DateComponents(year: 2025, month: 1, day: 18)
+        )!
+        let gate: TrainerHomeSessionGate = TrainerHomeSessionGate()
+        let firstSessions: GetDateSessionListEntity = .init(
+            count: 1,
+            date: "2025-01-17",
+            lessons: []
+        )
+        let secondSessions: GetDateSessionListEntity = .init(
+            count: 2,
+            date: "2025-01-18",
+            lessons: []
+        )
+        let store: TestStoreOf<TrainerHomeFeature> = TestStore(
+            initialState: TrainerHomeFeature.State(selectedDate: firstDate)
+        ) {
+            TrainerHomeFeature()
+        } withDependencies: {
+            $0.trainerUseCase = StubTrainerHomeUseCase(
+                getDateSessionListHandler: { date in await gate.response(for: date) }
+            )
+        }
+        store.exhaustivity = .off
+
+        await store.send(.view(.calendarDateTap))
+        await gate.waitUntilRequested("2025-01-17")
+
+        await store.send(.view(.binding(.set(\.selectedDate, secondDate)))) {
+            $0.selectedDate = secondDate
+        }
+        await gate.waitUntilRequested("2025-01-18")
+
+        await gate.resume(date: "2025-01-18", with: secondSessions)
+        await store.receive(\.view.settingSessionList) {
+            $0.tappedsessionInfo = secondSessions
+        }
+
+        await gate.resume(date: "2025-01-17", with: firstSessions)
+        await store.finish()
+
+        XCTAssertEqual(store.state.tappedsessionInfo, secondSessions)
+    }
+
+    func test_calendarDateTap_keepsExistingSessionsWhenUseCaseThrows() async {
+        let selectedDate: Date = Calendar.current.date(
+            from: DateComponents(year: 2025, month: 1, day: 18)
+        )!
+        let existingSessions: GetDateSessionListEntity = .init(
+            count: 2,
+            date: "2025-01-18",
+            lessons: []
+        )
+        let store: TestStoreOf<TrainerHomeFeature> = TestStore(
+            initialState: TrainerHomeFeature.State(
+                selectedDate: selectedDate,
+                tappedsessionInfo: existingSessions
+            )
+        ) {
+            TrainerHomeFeature()
+        } withDependencies: {
+            $0.trainerUseCase = StubTrainerHomeUseCase(
+                getDateSessionListHandler: { _ in
+                    throw TrainerHomeFeatureTestError.loadFailed
+                }
+            )
+        }
+        store.exhaustivity = .off
+
+        await store.send(.view(.calendarDateTap))
+        await store.receive(\.contentLoadFailed)
+        await store.finish()
+
+        XCTAssertEqual(store.state.tappedsessionInfo, existingSessions)
+    }
+
+    func test_calendarDateTap_ignoresCancellationWithoutFailureAction() async {
+        let selectedDate: Date = Calendar.current.date(
+            from: DateComponents(year: 2025, month: 1, day: 18)
+        )!
+        let store: TestStoreOf<TrainerHomeFeature> = TestStore(
+            initialState: TrainerHomeFeature.State(selectedDate: selectedDate)
+        ) {
+            TrainerHomeFeature()
+        } withDependencies: {
+            $0.trainerUseCase = StubTrainerHomeUseCase(
+                getDateSessionListHandler: { _ in throw CancellationError() }
+            )
+        }
+
+        await store.send(.view(.calendarDateTap))
+        await store.finish()
+    }
+
+    func test_selectedDateChange_doesNotRestoreCapturedEventsWhenPreviousRequestFinishesLast() async {
+        let firstDate: Date = Calendar.current.date(
+            from: DateComponents(year: 2025, month: 1, day: 17)
+        )!
+        let secondDate: Date = Calendar.current.date(
+            from: DateComponents(year: 2025, month: 1, day: 18)
+        )!
+        let eventDate: Date = Calendar.current.date(
+            from: DateComponents(year: 2025, month: 1, day: 20)
+        )!
+        let gate: TrainerHomeSessionGate = TrainerHomeSessionGate()
+        let store: TestStoreOf<TrainerHomeFeature> = TestStore(
+            initialState: TrainerHomeFeature.State(
+                selectedDate: firstDate,
+                events: [eventDate: 1]
+            )
+        ) {
+            TrainerHomeFeature()
+        } withDependencies: {
+            $0.trainerUseCase = StubTrainerHomeUseCase(
+                getDateSessionListHandler: { date in await gate.response(for: date) }
+            )
+        }
+        store.exhaustivity = .off
+
+        await store.send(.view(.calendarDateTap))
+        await gate.waitUntilRequested("2025-01-17")
+
+        await store.send(.view(.updateEvents([eventDate: 7]))) {
+            $0.events[eventDate] = 7
+        }
+        await store.send(.view(.binding(.set(\.selectedDate, secondDate)))) {
+            $0.selectedDate = secondDate
+        }
+        await gate.waitUntilRequested("2025-01-18")
+
+        await gate.resume(
+            date: "2025-01-18",
+            with: .init(count: 0, date: "2025-01-18", lessons: [])
+        )
+        await store.receive(\.view.settingSessionList)
+
+        await gate.resume(
+            date: "2025-01-17",
+            with: .init(count: 0, date: "2025-01-17", lessons: [])
+        )
+        await store.finish()
+
+        XCTAssertEqual(store.state.events[eventDate], 7)
     }
 
 }
@@ -161,6 +353,11 @@ extension TrainerHomeFeature.Action.View: @retroactive Equatable {
             return lhsYear == rhsYear && lhsMonth == rhsMonth
         case (.updateEvents(let lhsEvents), .updateEvents(let rhsEvents)):
             return lhsEvents == rhsEvents
+        case let (
+            .settingSessionList(lhsDate, lhsSessions),
+            .settingSessionList(rhsDate, rhsSessions)
+        ):
+            return lhsDate == rhsDate && lhsSessions == rhsSessions
         default:
             return false
         }
@@ -173,6 +370,8 @@ extension TrainerHomeFeature.Action: @retroactive Equatable {
         rhs: TrainerHomeFeature.Action
     ) -> Bool {
         switch (lhs, rhs) {
+        case (.contentLoadFailed, .contentLoadFailed):
+            return true
         case (.view(let lhsView), .view(let rhsView)):
             return lhsView == rhsView
         case (.setNavigating(let lhsRoute), .setNavigating(let rhsRoute)):
@@ -218,4 +417,29 @@ private final class ScreenPerformanceMetricsRecorderSpy: @unchecked Sendable {
         defer { lock.unlock() }
         return recordedEvents
     }
+}
+
+private actor TrainerHomeSessionGate {
+    private var requestedDates: Set<String> = []
+    private var requestWaiters: [String: [CheckedContinuation<Void, Never>]] = [:]
+    private var responseWaiters: [String: CheckedContinuation<GetDateSessionListEntity, Never>] = [:]
+
+    func response(for date: String) async -> GetDateSessionListEntity {
+        requestedDates.insert(date)
+        requestWaiters.removeValue(forKey: date)?.forEach { $0.resume() }
+        return await withCheckedContinuation { responseWaiters[date] = $0 }
+    }
+
+    func waitUntilRequested(_ date: String) async {
+        guard !requestedDates.contains(date) else { return }
+        await withCheckedContinuation { requestWaiters[date, default: []].append($0) }
+    }
+
+    func resume(date: String, with response: GetDateSessionListEntity) {
+        responseWaiters.removeValue(forKey: date)?.resume(returning: response)
+    }
+}
+
+private enum TrainerHomeFeatureTestError: Error {
+    case loadFailed
 }
