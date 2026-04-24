@@ -81,6 +81,8 @@ GoogleService-Info.plist
 
 ### Measurement artifacts ###
 # Commit the summarized JSON results; keep local archives, raw logs, and diagnostics out of Git.
+/_workspace/
+/TnT/_workspace/
 Artifacts/TrainerHomeCache-archive-*/
 Artifacts/TrainerHomeCache-rerun-*/
 Artifacts/**/*.raw/
