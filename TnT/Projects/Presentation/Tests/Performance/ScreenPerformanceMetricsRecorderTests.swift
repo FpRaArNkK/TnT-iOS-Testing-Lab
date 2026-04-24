@@ -215,13 +215,18 @@ final class ScreenPerformanceMetricsRecorderTests: XCTestCase {
         XCTAssertTrue(trainee.shouldAutomateResponsiveness)
     }
 
-    func test_imagePerformanceResponsivenessAutomationState_drivesOneReentryAndOneScrollPass() {
+    func test_imagePerformanceResponsivenessAutomationState_ignoresDuplicateTerminalUntilMeasuredReentryStarts() {
         var sut: ImagePerformanceResponsivenessAutomationState = .init()
 
         XCTAssertEqual(sut.consumeTerminal(), .reenterHome)
+        XCTAssertNil(sut.consumeTerminal())
+        XCTAssertEqual(sut.completedScenarioCount, 1)
+
+        XCTAssertTrue(sut.beginMeasuredReentry())
+        XCTAssertFalse(sut.beginMeasuredReentry())
         XCTAssertEqual(sut.consumeTerminal(), .measureScroll)
         XCTAssertNil(sut.consumeTerminal())
-        XCTAssertEqual(sut.completedScenarioCount, 3)
+        XCTAssertEqual(sut.completedScenarioCount, 2)
     }
 
     func test_imagePerformanceMemoryAutomationState_acceptsPrimeAndSixOrderedReentries() {

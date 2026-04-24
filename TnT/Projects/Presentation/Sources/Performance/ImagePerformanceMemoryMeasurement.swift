@@ -91,18 +91,35 @@ enum ImagePerformanceResponsivenessAutomationDecision: Equatable, Sendable {
 }
 
 struct ImagePerformanceResponsivenessAutomationState: Sendable {
+    private enum Phase: Sendable {
+        case awaitingInitialTerminal
+        case awaitingMeasuredReentry
+        case awaitingMeasuredTerminal
+        case completed
+    }
+
     private(set) var completedScenarioCount: Int = 0
+    private var phase: Phase = .awaitingInitialTerminal
 
     mutating func consumeTerminal() -> ImagePerformanceResponsivenessAutomationDecision? {
-        defer { completedScenarioCount += 1 }
-        switch completedScenarioCount {
-        case 0:
+        switch phase {
+        case .awaitingInitialTerminal:
+            phase = .awaitingMeasuredReentry
+            completedScenarioCount += 1
             return .reenterHome
-        case 1:
+        case .awaitingMeasuredTerminal:
+            phase = .completed
+            completedScenarioCount += 1
             return .measureScroll
-        default:
+        case .awaitingMeasuredReentry, .completed:
             return nil
         }
+    }
+
+    mutating func beginMeasuredReentry() -> Bool {
+        guard phase == .awaitingMeasuredReentry else { return false }
+        phase = .awaitingMeasuredTerminal
+        return true
     }
 }
 
@@ -141,18 +158,22 @@ final class ImagePerformanceResponsivenessAutomationController {
                 }
 
                 try? await Task.sleep(nanoseconds: Self.navigationDelayNanoseconds)
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled,
+                      let self,
+                      self.state.beginMeasuredReentry() else {
+                    return
+                }
                 ScreenUseCasePerformanceDomainBypassGate.activateIfNeeded()
                 ScreenUseCasePerformanceImageBypassGate.shared.activate()
-                self?.measuredReentryActive = true
-                self?.recordActionBegin(screen: screen)
+                self.measuredReentryActive = true
+                self.recordActionBegin(screen: screen)
                 switch screen {
                 case .trainerHome:
                     NotificationCenter.default.post(name: .imagePerformanceSelectTrainerHome, object: nil)
                 case .traineeHome:
                     NotificationCenter.default.post(name: .imagePerformanceSelectTraineeHome, object: nil)
                 }
-                self?.automationTask = nil
+                self.automationTask = nil
             }
 
         case .measureScroll:
