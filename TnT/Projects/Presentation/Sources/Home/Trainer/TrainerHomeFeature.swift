@@ -86,6 +86,8 @@ public struct TrainerHomeFeature {
     public enum Action: Sendable, ViewAction {
         /// 뷰에서 발생한 액션을 처리합니다.
         case view(View)
+        /// 콘텐츠 요청 실패를 진단하되 기존 화면은 유지합니다.
+        case contentLoadFailed
         /// 네비게이션 여부 설정
         case setNavigating(RoutingScreen)
         
@@ -116,7 +118,10 @@ public struct TrainerHomeFeature {
             /// 특정 날짜 탭
             case calendarDateTap
             /// 탭한 일자 api 형태에 맞춰 변환하기(yyyy-mm-dd)
-            case settingSessionList(sessions: GetDateSessionListEntity)
+            case settingSessionList(
+                requestedDate: String,
+                sessions: GetDateSessionListEntity
+            )
             /// 수업 완료 후 토스트 메시지
             case completeToastMessage
             /// 캘린더 데이터 캐싱을 위한 계산
@@ -251,8 +256,15 @@ public struct TrainerHomeFeature {
                                 partialResult[lesson.date] = lesson.count
                             }
                             await send(.view(.updateEvents(events)))
-                        } catch {
+                        } catch is CancellationError {
                             return
+                        } catch {
+                            HomeContentLoadLog.failure(
+                                feature: "trainer_home",
+                                operation: "monthly_lessons",
+                                error: error
+                            )
+                            await send(.contentLoadFailed)
                         }
                     }
                     
@@ -262,14 +274,36 @@ public struct TrainerHomeFeature {
                     
                 case .calendarDateTap:
                     let formattedDate: String = TDateFormatUtility.formatter(for: .yyyyMMdd).string(from: state.selectedDate)
-                    let events = state.events
                     return .run { send in
-                        let sessionList: GetDateSessionListEntity = try await trainerUseCase.getDateSessionList(date: formattedDate)
-                        await send(.view(.settingSessionList(sessions: sessionList)))
-                        await send(.view(.updateEvents(events)))
+                        do {
+                            let sessionList: GetDateSessionListEntity = try await trainerUseCase.getDateSessionList(
+                                date: formattedDate
+                            )
+                            await send(
+                                .view(
+                                    .settingSessionList(
+                                        requestedDate: formattedDate,
+                                        sessions: sessionList
+                                    )
+                                )
+                            )
+                        } catch is CancellationError {
+                            return
+                        } catch {
+                            HomeContentLoadLog.failure(
+                                feature: "trainer_home",
+                                operation: "date_sessions",
+                                error: error
+                            )
+                            await send(.contentLoadFailed)
+                        }
                     }
+                    .cancellable(id: CancelID.dateSessions, cancelInFlight: true)
                     
-                case .settingSessionList(let list):
+                case let .settingSessionList(requestedDate, list):
+                    guard state.selectedDate.toString(format: .yyyyMMdd) == requestedDate else {
+                        return .none
+                    }
                     state.tappedsessionInfo = list
                     screenPerformanceMetricsRecorder.mark(screen: "trainer_home", marker: "content_ready")
                     #if TNT_PERFORMANCE_VARIANTS
@@ -280,10 +314,16 @@ public struct TrainerHomeFeature {
                     #endif
                     return .none
                 }
-            case .setNavigating:
+            case .contentLoadFailed, .setNavigating:
                 return .none
             }
         }
+    }
+}
+
+private extension TrainerHomeFeature {
+    enum CancelID {
+        case dateSessions
     }
 }
 
