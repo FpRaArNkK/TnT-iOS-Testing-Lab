@@ -27,6 +27,8 @@ protocol Interceptor {
     var priority: InterceptorPriority { get }
     /// 요청 재수행 최대값
     var maxRetryCount: Int? { get }
+    /// 논리적 요청이 인터셉터 처리에 진입했음을 알리는 훅
+    func requestDidBegin()
     /// 요청을 변환하는 메서드 (예: 헤더 추가, URL 변경 등)
     /// - Parameter request: 변환할 `URLRequest`
     /// - Returns: 변환된 `URLRequest`
@@ -46,15 +48,19 @@ protocol Interceptor {
     /// - Returns: 재시도 여부 (`true`이면 재시도 수행)
     /// - Throws: Interceptor에서 오류 발생 시 예외 처리
     func retry(request: URLRequest, dueTo error: Error, attempt: Int) async throws -> Bool
+    /// retry를 포함한 하나의 논리적 요청이 모두 끝났을 때 호출됩니다.
+    func requestDidFinish()
 }
 
 /// 기본 구현 제공 (옵션 메서드 역할)
 extension Interceptor {
     var priority: InterceptorPriority { return .normal }
     var maxRetryCount: Int? { return nil }
+    func requestDidBegin() {}
     func adapt(request: URLRequest) async throws -> URLRequest { request }
     func validate(response: URLResponse, data: Data) async throws {}
     func retry(request: URLRequest, dueTo error: Error, attempt: Int) async throws -> Bool { false }
+    func requestDidFinish() {}
 }
 
 /// Hashable을 구현한 인터셉터 래퍼

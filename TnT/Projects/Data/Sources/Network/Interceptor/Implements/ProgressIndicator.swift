@@ -18,12 +18,11 @@ struct ProgressIndicatorInterceptor: Interceptor {
         self.feedbackClient = feedbackClient
     }
     
-    func adapt(request: URLRequest) async throws -> URLRequest {
+    func requestDidBegin() {
         feedbackClient.send(.showProgress)
-        return request
     }
 
-    func validate(response: URLResponse, data: Data) async throws {
+    func requestDidFinish() {
         feedbackClient.send(.hideProgress)
     }
 }

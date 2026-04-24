@@ -46,7 +46,7 @@ enum NetworkErrorFeedbackPolicy {
         for error: NetworkError,
         unauthorizedPolicy: UnauthorizedFeedbackPolicy = .showGlobalSessionExpired
     ) -> [NetworkFeedbackEvent] {
-        var events: [NetworkFeedbackEvent] = [.hideProgress]
+        var events: [NetworkFeedbackEvent] = []
 
         switch error {
         case .unauthorized where unauthorizedPolicy == .suppressGlobalSessionExpired:

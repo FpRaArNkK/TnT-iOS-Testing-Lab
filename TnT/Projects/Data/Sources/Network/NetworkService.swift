@@ -53,6 +53,8 @@ public final class NetworkService {
         do {
             // URL Request 생성
             var request: URLRequest = try buildRequest(from: target)
+            pipeline.requestDidBegin()
+            defer { pipeline.requestDidFinish() }
             request = try await pipeline.adapt(request)
             emitObservation(NetworkObservationEventFactory.start(
                 target: target,
@@ -199,6 +201,9 @@ private extension NetworkService {
 
     func mapTransportErrorIfNeeded(_ error: Error) -> Error {
         if let urlError = URLError.resolve(from: error) {
+            if urlError.code == .cancelled {
+                return CancellationError()
+            }
             return NetworkError.from(urlError: urlError)
         }
         return error

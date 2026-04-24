@@ -45,6 +45,101 @@ final class NetworkServicePolicyTests: XCTestCase {
         XCTAssertEqual(retryRecorder.retryCallCount, 2)
     }
 
+    func test_request_keepsProgressVisibleUntilLogicalRequestFinishesAfterRetry() async throws {
+        let feedbackEvents: FeedbackEventLog = FeedbackEventLog()
+        let feedbackClient = NetworkFeedbackClient(send: { feedbackEvents.append($0) })
+
+        URLProtocolStub.requestHandler = { request in
+            if URLProtocolStub.requestCount == 1 {
+                let response = HTTPURLResponse(
+                    url: request.url!,
+                    statusCode: 500,
+                    httpVersion: nil,
+                    headerFields: nil
+                )!
+                return (response, Data(#"{"message":"retry"}"#.utf8))
+            }
+
+            XCTAssertEqual(feedbackEvents.snapshot, [.showProgress])
+            let response = HTTPURLResponse(
+                url: request.url!,
+                statusCode: 200,
+                httpVersion: nil,
+                headerFields: nil
+            )!
+            return (response, Data(#"{"value":"ok"}"#.utf8))
+        }
+
+        let retryRecorder = RetryRecorder(shouldRetry: true, maxRetryCount: 1)
+        let sut = NetworkService(session: URLSession.stubbed, feedbackClient: feedbackClient)
+        let result = try await sut.request(
+            TestTarget(interceptors: [
+                ProgressIndicatorInterceptor(feedbackClient: feedbackClient),
+                ResponseValidatorInterceptor(),
+                RecordingRetryInterceptor(recorder: retryRecorder)
+            ]),
+            decodingType: TestResponse.self
+        )
+
+        XCTAssertEqual(result.value, "ok")
+        XCTAssertEqual(URLProtocolStub.requestCount, 2)
+        XCTAssertEqual(feedbackEvents.snapshot, [.showProgress, .hideProgress])
+    }
+
+    func test_request_whenTransportIsCancelled_finishesProgressWithoutRetryOrErrorToast() async {
+        let feedbackEvents: FeedbackEventLog = FeedbackEventLog()
+        let feedbackClient = NetworkFeedbackClient(send: { feedbackEvents.append($0) })
+        URLProtocolStub.requestHandler = { _ in
+            throw URLError(.cancelled)
+        }
+
+        let sut = NetworkService(session: URLSession.stubbed, feedbackClient: feedbackClient)
+
+        do {
+            _ = try await sut.request(
+                TestTarget(interceptors: [
+                    ProgressIndicatorInterceptor(feedbackClient: feedbackClient),
+                    RetryInterceptor(maxRetryCount: 2)
+                ]),
+                decodingType: TestResponse.self
+            )
+            XCTFail("Cancelled transport should throw CancellationError")
+        } catch is CancellationError {
+        } catch {
+            XCTFail("Expected CancellationError, got \(error)")
+        }
+
+        XCTAssertEqual(URLProtocolStub.requestCount, 1)
+        XCTAssertEqual(feedbackEvents.snapshot, [.showProgress, .hideProgress])
+    }
+
+    func test_request_whenAdaptFails_finishesProgressBeforeTransportStarts() async {
+        let feedbackEvents: FeedbackEventLog = FeedbackEventLog()
+        let feedbackClient: NetworkFeedbackClient = NetworkFeedbackClient(
+            send: { feedbackEvents.append($0) }
+        )
+        let sut: NetworkService = NetworkService(
+            session: URLSession.stubbed,
+            feedbackClient: feedbackClient
+        )
+
+        do {
+            _ = try await sut.request(
+                TestTarget(interceptors: [
+                    ProgressIndicatorInterceptor(feedbackClient: feedbackClient),
+                    ThrowingAdaptInterceptor()
+                ]),
+                decodingType: TestResponse.self
+            )
+            XCTFail("Expected adapt failure")
+        } catch {
+            XCTAssertTrue(error is AdaptTestError)
+        }
+
+        XCTAssertEqual(URLProtocolStub.requestCount, 0)
+        XCTAssertEqual(feedbackEvents.snapshot, [.showProgress, .hideProgress])
+    }
+
     func test_request_mapsURLErrorAndPreservesFeedbackPathAfterRetryFailure() async throws {
         var events: [NetworkFeedbackEvent] = []
         let feedbackClient = NetworkFeedbackClient(send: { events.append($0) })
@@ -101,7 +196,7 @@ final class NetworkServicePolicyTests: XCTestCase {
         XCTAssertEqual(retryRecorder.retryCallCount, 1)
     }
 
-    func test_request_whenUnauthorizedAndSessionFeedbackSuppressed_hidesProgressOnly() async throws {
+    func test_request_whenUnauthorizedAndSessionFeedbackSuppressed_emitsNoGlobalFeedback() async throws {
         var events: [NetworkFeedbackEvent] = []
         let feedbackClient = NetworkFeedbackClient(send: { events.append($0) })
 
@@ -132,7 +227,7 @@ final class NetworkServicePolicyTests: XCTestCase {
             XCTFail("Expected NetworkError, got \(error)")
         }
 
-        XCTAssertEqual(events, [.hideProgress])
+        XCTAssertTrue(events.isEmpty)
     }
 
     func test_request_whenUnauthorizedAndSessionFeedbackNotSuppressed_showsSessionExpired() async throws {
@@ -163,7 +258,7 @@ final class NetworkServicePolicyTests: XCTestCase {
             XCTFail("Expected NetworkError, got \(error)")
         }
 
-        XCTAssertEqual(events, [.hideProgress, .showSessionExpired])
+        XCTAssertEqual(events, [.showSessionExpired])
     }
 
     func test_request_whenSuccess_emitsStartAndSuccessObservation() async throws {
@@ -204,6 +299,59 @@ final class NetworkServicePolicyTests: XCTestCase {
         XCTAssertEqual(observations.last?.attributes["client.received_body_bytes"], "14")
         XCTAssertEqual(observations.last?.attributes["http.status_code"], "200")
         XCTAssertNotNil(observations.last?.attributes["network.attempt_duration_ms"].flatMap(Double.init))
+    }
+
+    func test_request_whenResponseBodyIsMalformed_throwsDecodingError() async throws {
+        URLProtocolStub.requestHandler = { request in
+            let response = HTTPURLResponse(
+                url: request.url!,
+                statusCode: 200,
+                httpVersion: nil,
+                headerFields: nil
+            )!
+            return (response, Data("{invalid".utf8))
+        }
+
+        let sut = NetworkService(
+            session: URLSession.stubbed,
+            feedbackClient: .init(send: { _ in })
+        )
+
+        do {
+            _ = try await sut.request(
+                TestTarget(interceptors: [ResponseValidatorInterceptor()]),
+                decodingType: TestResponse.self
+            )
+            XCTFail("Malformed JSON should throw NetworkError.decodingError")
+        } catch let error as NetworkError {
+            guard case .decodingError = error else {
+                return XCTFail("Expected decodingError, got \(error)")
+            }
+        } catch {
+            XCTFail("Expected NetworkError, got \(error)")
+        }
+    }
+
+    func test_request_whenEmptyResponseExpected_acceptsEmptyBody() async throws {
+        URLProtocolStub.requestHandler = { request in
+            let response = HTTPURLResponse(
+                url: request.url!,
+                statusCode: 204,
+                httpVersion: nil,
+                headerFields: nil
+            )!
+            return (response, Data())
+        }
+
+        let sut = NetworkService(
+            session: URLSession.stubbed,
+            feedbackClient: .init(send: { _ in })
+        )
+
+        _ = try await sut.request(
+            TestTarget(interceptors: [ResponseValidatorInterceptor()]),
+            decodingType: EmptyResponse.self
+        )
     }
 
     func test_request_whenObservabilityDisabled_doesNotResolveObservationPath() async throws {
@@ -629,6 +777,23 @@ private enum ObservationTestError: Error {
     case emitFailed
 }
 
+private final class FeedbackEventLog {
+    private let lock: NSLock = NSLock()
+    private var events: [NetworkFeedbackEvent] = []
+
+    var snapshot: [NetworkFeedbackEvent] {
+        lock.lock()
+        defer { lock.unlock() }
+        return events
+    }
+
+    func append(_ event: NetworkFeedbackEvent) {
+        lock.lock()
+        events.append(event)
+        lock.unlock()
+    }
+}
+
 private final class RetryRecorder {
     let shouldRetry: Bool
     let maxRetryCount: Int
@@ -654,6 +819,18 @@ private struct RecordingRetryInterceptor: Interceptor {
     func retry(request: URLRequest, dueTo error: Error, attempt: Int) async throws -> Bool {
         recorder.record()
     }
+}
+
+private struct ThrowingAdaptInterceptor: Interceptor {
+    let priority: InterceptorPriority = .low
+
+    func adapt(request: URLRequest) async throws -> URLRequest {
+        throw AdaptTestError.failed
+    }
+}
+
+private enum AdaptTestError: Error {
+    case failed
 }
 
 private final class URLProtocolStub: URLProtocol {
