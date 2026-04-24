@@ -590,6 +590,11 @@ class TrainerHomeMemoryTraceTests(unittest.TestCase):
         self.assertEqual(result["status"], "adopt")
         self.assertEqual(result["screen"], "trainee-home")
         self.assertEqual(result["samples_per_variant"], 5)
+        self.assertEqual(
+            result["source_identity"]["fixtureDatasetSha256"],
+            source_identity()["fixtureDatasetSha256"],
+        )
+        self.assertNotIn("fixtureManifest", result["source_identity"])
 
     def test_memory_aggregator_rejects_reversed_label_mapping_order(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -985,6 +985,11 @@ class ImageResponsivenessAutomationTests(unittest.TestCase):
 
         self.assertTrue(result["complete"], result["identity_errors"])
         self.assertEqual(
+            result["source_identity"]["fixtureDatasetSha256"],
+            source_identity()["fixtureDatasetSha256"],
+        )
+        self.assertNotIn("fixtureManifest", result["source_identity"])
+        self.assertEqual(
             AGGREGATOR.frozen_execution_sequence(("A", "B"), 10),
             tuple("ABBABAABABBAABABBABA"),
         )
