@@ -32,15 +32,24 @@ MEMORY_METRICS_BY_SCREEN = {
         "peak_physical_footprint_bytes": True,
     },
 }
-SOURCE_IDENTITY_FIELDS = (
+COMMON_SOURCE_IDENTITY_FIELDS = (
     "appCommit",
     "serverBuild",
-    "fixtureDatasetSha256",
     "profileExecutableDigest",
     "buildConfiguration",
     "deviceModel",
     "osVersion",
     "deviceIdentifierDigest",
+)
+LEGACY_SOURCE_IDENTITY_FIELDS = (
+    *COMMON_SOURCE_IDENTITY_FIELDS[:2],
+    "fixtureManifest",
+    *COMMON_SOURCE_IDENTITY_FIELDS[2:],
+)
+PORTFOLIO_SOURCE_IDENTITY_FIELDS = (
+    *COMMON_SOURCE_IDENTITY_FIELDS[:2],
+    "fixtureDatasetSha256",
+    *COMMON_SOURCE_IDENTITY_FIELDS[2:],
 )
 
 
@@ -93,14 +102,31 @@ def validate_metrics(result, screen):
             raise ValueError(f"{metric} must be {constraint}")
 
 
-def shared_source_identity(results):
+def source_identity_fields(results, expected_label_variants):
+    if expected_label_variants == {
+        "A": "cache-bypass",
+        "B": "cache-enabled",
+    }:
+        return PORTFOLIO_SOURCE_IDENTITY_FIELDS
+    if all(
+        isinstance(result.get("source"), dict)
+        and isinstance(result["source"].get("fixtureManifest"), str)
+        and result["source"]["fixtureManifest"].strip()
+        for result in results
+    ):
+        return LEGACY_SOURCE_IDENTITY_FIELDS
+    return PORTFOLIO_SOURCE_IDENTITY_FIELDS
+
+
+def shared_source_identity(results, expected_label_variants):
     identities = []
+    fields = source_identity_fields(results, expected_label_variants)
     for result in results:
         source = result.get("source")
         if not isinstance(source, dict):
             raise ValueError("sample source identity is missing")
         identity = {}
-        for field in SOURCE_IDENTITY_FIELDS:
+        for field in fields:
             value = source.get(field)
             if not isinstance(value, str) or not value.strip():
                 raise ValueError(f"sample source identity is missing {field}")
@@ -378,7 +404,10 @@ def aggregate(
     report["cohort_mode"] = expected_mode
     report["cohort_id"] = expected_cohort_id
     report["label_variants"] = expected_label_variants
-    report["source_identity"] = shared_source_identity(summaries)
+    report["source_identity"] = shared_source_identity(
+        summaries,
+        expected_label_variants,
+    )
     return report
 
 

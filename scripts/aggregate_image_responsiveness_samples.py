@@ -44,15 +44,24 @@ SAMPLE_DIRECTORY = re.compile(r"^([A-D])-(\d{2})$")
 COHORT_ID = re.compile(
     r"^(trainer-home|trainee-home)-responsiveness-(pilot|formal)-\d{8}-\d{6}$"
 )
-SOURCE_IDENTITY_FIELDS = (
+COMMON_SOURCE_IDENTITY_FIELDS = (
     "appCommit",
     "serverBuild",
-    "fixtureDatasetSha256",
     "profileExecutableDigest",
     "buildConfiguration",
     "deviceModel",
     "osVersion",
     "deviceIdentifierDigest",
+)
+LEGACY_SOURCE_IDENTITY_FIELDS = (
+    *COMMON_SOURCE_IDENTITY_FIELDS[:2],
+    "fixtureManifest",
+    *COMMON_SOURCE_IDENTITY_FIELDS[2:],
+)
+PORTFOLIO_SOURCE_IDENTITY_FIELDS = (
+    *COMMON_SOURCE_IDENTITY_FIELDS[:2],
+    "fixtureDatasetSha256",
+    *COMMON_SOURCE_IDENTITY_FIELDS[2:],
 )
 
 
@@ -87,14 +96,31 @@ def summarize(values):
     }
 
 
-def shared_source_identity(samples):
+def source_identity_fields(samples, expected_label_variants):
+    if expected_label_variants == {
+        "A": "cache-bypass",
+        "B": "cache-enabled",
+    }:
+        return PORTFOLIO_SOURCE_IDENTITY_FIELDS
+    if all(
+        isinstance(sample.get("source"), dict)
+        and isinstance(sample["source"].get("fixtureManifest"), str)
+        and sample["source"]["fixtureManifest"].strip()
+        for sample in samples
+    ):
+        return LEGACY_SOURCE_IDENTITY_FIELDS
+    return PORTFOLIO_SOURCE_IDENTITY_FIELDS
+
+
+def shared_source_identity(samples, expected_label_variants):
     identities = []
+    fields = source_identity_fields(samples, expected_label_variants)
     for sample in samples:
         source = sample.get("source")
         if not isinstance(source, dict):
             raise ValueError("sample source identity is missing")
         identity = {}
-        for field in SOURCE_IDENTITY_FIELDS:
+        for field in fields:
             value = source.get(field)
             if not isinstance(value, str) or not value.strip():
                 raise ValueError(f"sample source identity is missing {field}")
@@ -351,7 +377,10 @@ def aggregate(
         "groups": groups,
     }
     try:
-        result["source_identity"] = shared_source_identity(samples)
+        result["source_identity"] = shared_source_identity(
+            samples,
+            expected_label_variants,
+        )
     except ValueError as error:
         if strict_identity:
             identity_errors.append(str(error))
