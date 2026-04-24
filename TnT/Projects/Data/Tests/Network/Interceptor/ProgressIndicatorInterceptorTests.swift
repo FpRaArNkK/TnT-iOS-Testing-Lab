@@ -11,34 +11,23 @@ import XCTest
 @testable import Data
 
 final class ProgressIndicatorInterceptorTests: XCTestCase {
-    func test_adapt_sendsShowProgressEvent() async throws {
+    func test_requestDidBegin_sendsShowProgressEvent() {
         let recorder: FeedbackRecorder = FeedbackRecorder()
         let interceptor: ProgressIndicatorInterceptor = ProgressIndicatorInterceptor(
             feedbackClient: .init(send: { event in recorder.events.append(event) })
         )
-        let request: URLRequest = URLRequest(url: try XCTUnwrap(URL(string: "https://example.com")))
+        interceptor.requestDidBegin()
 
-        let adaptedRequest: URLRequest = try await interceptor.adapt(request: request)
-
-        XCTAssertEqual(adaptedRequest.url, request.url)
         XCTAssertEqual(recorder.events, [.showProgress])
     }
 
-    func test_validate_sendsHideProgressEvent() async throws {
+    func test_requestDidFinish_sendsHideProgressEvent() {
         let recorder: FeedbackRecorder = FeedbackRecorder()
         let interceptor: ProgressIndicatorInterceptor = ProgressIndicatorInterceptor(
             feedbackClient: .init(send: { event in recorder.events.append(event) })
         )
-        let response: HTTPURLResponse = try XCTUnwrap(
-            HTTPURLResponse(
-                url: try XCTUnwrap(URL(string: "https://example.com")),
-                statusCode: 200,
-                httpVersion: nil,
-                headerFields: nil
-            )
-        )
 
-        try await interceptor.validate(response: response, data: Data())
+        interceptor.requestDidFinish()
 
         XCTAssertEqual(recorder.events, [.hideProgress])
     }

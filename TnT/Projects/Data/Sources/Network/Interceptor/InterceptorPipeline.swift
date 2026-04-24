@@ -19,6 +19,10 @@ struct InterceptorPipeline {
         self.interceptors = InterceptorPipeline.sortedByPriority(of: uniqueInterceptors)
     }
 
+    func requestDidBegin() {
+        interceptors.forEach { $0.requestDidBegin() }
+    }
+
     /// 요청을 변환하는 메서드 (예: 헤더 추가, URL 변경 등)
     /// - Parameter request: 변환할 `URLRequest`
     /// - Returns: 변환된 `URLRequest`
@@ -55,6 +59,11 @@ struct InterceptorPipeline {
         }
         return false
     }
+
+    /// retry 횟수와 관계없이 논리적 요청 하나당 한 번만 종료 훅처리를 전파합니다.
+    func requestDidFinish() {
+        interceptors.forEach { $0.requestDidFinish() }
+    }
 }
 
 // MARK: - Private Helpers
@@ -64,19 +73,33 @@ private extension InterceptorPipeline {
     /// - Parameter interceptors: 중복 제거할 Interceptor 배열
     /// - Returns: 중복이 제거된 Interceptor 배열
     static func removeDuplicates(of interceptors: [any Interceptor]) -> [any Interceptor] {
-        let hashableInterceptors: [HashableInterceptor] = interceptors.map { HashableInterceptor($0) }
-        return Array(Set(hashableInterceptors)).map { $0.interceptor }
+        var seenInterceptors: Set<HashableInterceptor> = []
+
+        return interceptors.filter {
+            seenInterceptors.insert(HashableInterceptor($0)).inserted
+        }
     }
     
     /// 우선순위에 따라 정렬 (낮은 우선순위가 먼저 실행됨)
     /// - Parameter interceptors: 정렬할 Interceptor 배열
     /// - Returns: 우선순위 기준으로 정렬된 Interceptor 배열
     static func sortedByPriority(of interceptors: [any Interceptor]) -> [any Interceptor] {
-        return interceptors.sorted {
-            $0.priority == $1.priority
-            ? String(describing: type(of: $0)) < String(describing: type(of: $1))
-            : $0.priority < $1.priority
-        }
+        interceptors
+            .enumerated()
+            .sorted { lhs, rhs in
+                if lhs.element.priority != rhs.element.priority {
+                    return lhs.element.priority < rhs.element.priority
+                }
+
+                let lhsType: String = String(describing: type(of: lhs.element))
+                let rhsType: String = String(describing: type(of: rhs.element))
+                if lhsType != rhsType {
+                    return lhsType < rhsType
+                }
+
+                return lhs.offset < rhs.offset
+            }
+            .map(\.element)
     }
 }
 

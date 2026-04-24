@@ -10,59 +10,45 @@ import XCTest
 @testable import Data
 
 final class NetworkErrorFeedbackPolicyTests: XCTestCase {
-    func test_unauthorized_hidesProgressAndShowsSessionExpired() {
+    func test_unauthorized_showsSessionExpired() {
         let events: [NetworkFeedbackEvent] = NetworkErrorFeedbackPolicy.events(
             for: .unauthorized(message: "세션 만료")
         )
 
         XCTAssertEqual(
             events,
-            [
-                .hideProgress,
-                .showSessionExpired
-            ]
+            [.showSessionExpired]
         )
     }
 
-    func test_unauthorized_whenSessionExpiredSuppressed_hidesProgressOnly() {
+    func test_unauthorized_whenSessionExpiredSuppressed_emitsNoGlobalFeedback() {
         let events: [NetworkFeedbackEvent] = NetworkErrorFeedbackPolicy.events(
             for: .unauthorized(message: "세션 만료"),
             unauthorizedPolicy: .suppressGlobalSessionExpired
         )
 
-        XCTAssertEqual(
-            events,
-            [
-                .hideProgress
-            ]
-        )
+        XCTAssertTrue(events.isEmpty)
     }
 
-    func test_notFound_hidesProgressAndShowsServerMessage() {
+    func test_notFound_showsServerMessage() {
         let events: [NetworkFeedbackEvent] = NetworkErrorFeedbackPolicy.events(
             for: .notFound(message: "대상을 찾지 못했어요")
         )
 
         XCTAssertEqual(
             events,
-            [
-                .hideProgress,
-                .showToast(message: "대상을 찾지 못했어요")
-            ]
+            [.showToast(message: "대상을 찾지 못했어요")]
         )
     }
 
-    func test_unknown_hidesProgressAndShowsDefaultToast() {
+    func test_unknown_showsDefaultToast() {
         let events: [NetworkFeedbackEvent] = NetworkErrorFeedbackPolicy.events(
             for: .unknown(statusCode: nil, message: nil)
         )
 
         XCTAssertEqual(
             events,
-            [
-                .hideProgress,
-                .showToast(message: "서버 요청에 실패했어요")
-            ]
+            [.showToast(message: "서버 요청에 실패했어요")]
         )
     }
 }
