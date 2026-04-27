@@ -617,18 +617,21 @@ def extract(
             if request.get("kind") == "image"
             and request.get("resource") == target_image_resource
         ]
-        trainer_domain_api_requests = [
+        trainer_domain_api_request_sequence = [
             request
             for request in requests
             if screen == "trainer-home"
             and request.get("kind") == "api"
-            and request.get("phase") == "revisit"
             and (
                 request.get("route")
                 or request.get("normalizedPath")
             )
             == "GET /trainers/lessons/:date"
         ]
+        if selected_ordinal == 1:
+            trainer_domain_api_requests = trainer_domain_api_request_sequence[:1]
+        elif selected_ordinal == 2:
+            trainer_domain_api_requests = trainer_domain_api_request_sequence[1:]
         image_identity_values = [
             request.get("normalizedPath") or request.get("path")
             for request in image_requests
