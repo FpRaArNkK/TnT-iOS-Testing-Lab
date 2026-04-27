@@ -65,7 +65,12 @@ PORTFOLIO_SOURCE_IDENTITY_FIELDS = (
 )
 
 
-def validate_metrics(sample, screen, require_semantic_metrics=False):
+def validate_metrics(
+    sample,
+    screen,
+    cache_state,
+    require_semantic_metrics=False,
+):
     metrics = RESPONSIVENESS_METRICS_BY_SCREEN.get(screen)
     if metrics is None:
         return [f"unsupported metric screen: {screen}"]
@@ -74,6 +79,13 @@ def validate_metrics(sample, screen, require_semantic_metrics=False):
     errors = []
     for metric in metrics:
         value = sample.get(metric)
+        if (
+            metric == "hitch_ms_per_s"
+            and cache_state == "cold"
+            and metric in sample
+            and value is None
+        ):
+            continue
         if (
             isinstance(value, bool)
             or not isinstance(value, (int, float))
@@ -323,6 +335,7 @@ def aggregate(
             metric_errors = validate_metrics(
                 sample,
                 sample.get("screen"),
+                sample.get("cache_state"),
                 require_semantic_metrics,
             )
             if metric_errors:
@@ -350,6 +363,11 @@ def aggregate(
     groups = []
     for (variant, cache_state), members in sorted(grouped.items()):
         metrics = RESPONSIVENESS_METRICS_BY_SCREEN[members[0]["screen"]]
+        if cache_state == "cold":
+            metrics = tuple(
+                metric for metric in metrics
+                if metric != "hitch_ms_per_s"
+            )
         if expected_label_variants == {
             "A": "cache-bypass",
             "B": "cache-enabled",

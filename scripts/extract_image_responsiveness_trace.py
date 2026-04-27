@@ -444,6 +444,10 @@ def extract(
         if metadata["variant"] == "cache-bypass"
         else "memory"
     )
+    ready_resource_ids = {
+        message_field(values.get("message", ""), "resource")
+        for values, _ in ready_rows
+    }
     measured_image_outcomes = []
     for values, raw in relevant:
         timestamp_ns = ns_value(raw, "time")
@@ -456,10 +460,12 @@ def extract(
             and message_field(message, "run_id") == metadata["runId"]
             and message_field(message, "event")
             in {"image.request.success", "image.cache.hit"}
+            and message_field(message, "resource") in ready_resource_ids
         ):
             measured_image_outcomes.append({
                 "event": message_field(message, "event"),
                 "source": message_field(message, "source"),
+                "resource": message_field(message, "resource"),
             })
     image_cache_outcomes_valid = (
         not measured_cache_contract_required
@@ -469,9 +475,13 @@ def extract(
                 outcome == {
                     "event": expected_image_event,
                     "source": expected_image_source,
+                    "resource": outcome["resource"],
                 }
                 for outcome in measured_image_outcomes
             )
+            and {
+                outcome["resource"] for outcome in measured_image_outcomes
+            } == ready_resource_ids
         )
     )
 

@@ -83,6 +83,27 @@ final class CachedRemoteImageTests: XCTestCase {
         XCTAssertNotNil(events[2].attributes["duration_ms"])
     }
 
+    func test_image_recordsMeasurementResourceIdentityOnCacheOutcomes() async throws {
+        let diskStore: FakeRemoteImageDiskStore = FakeRemoteImageDiskStore()
+        let fetcher: RemoteImageFetchRecorder = RemoteImageFetchRecorder(data: try makePNGData())
+        let metricsRecorder: RemoteImageMetricsRecorderSpy = RemoteImageMetricsRecorderSpy()
+        let sut: RemoteImagePipeline = makeSUT(
+            diskStore: diskStore,
+            fetcher: fetcher,
+            metricsRecorder: metricsRecorder.recorder
+        )
+        let url: URL = try makeURL()
+
+        _ = try await sut.image(for: url, measurementResourceID: "diet-record-101")
+        _ = try await sut.image(for: url, measurementResourceID: "diet-record-101")
+
+        let events: [RemoteImageMetricEvent] = metricsRecorder.events()
+        XCTAssertEqual(
+            events.map { $0.attributes["measurement.resource_id"] },
+            ["diet-record-101", "diet-record-101", "diet-record-101"]
+        )
+    }
+
     func test_image_recordsDiskCacheMetricWithByteCount() async throws {
         let cachedData: Data = try makePNGData()
         let diskStore: FakeRemoteImageDiskStore = FakeRemoteImageDiskStore(data: cachedData)

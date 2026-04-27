@@ -379,7 +379,10 @@ extension TrainerHomeView {
 
         @ViewBuilder
         private func cachedImage(url: URL) -> some View {
-            CachedRemoteImage(url: url) { phase in
+            CachedRemoteImage(
+                url: url,
+                measurementResourceID: performanceResourceID
+            ) { phase in
                 switch phase {
                 case .empty:
                     ProgressView()
@@ -417,6 +420,10 @@ extension TrainerHomeView {
         }
 
         #if TNT_PERFORMANCE_VARIANTS
+        private var performanceResourceID: String? {
+            resourceID
+        }
+
         @ViewBuilder
         private func historicalImage(url: URL) -> some View {
             AsyncImage(url: url) { phase in
@@ -458,6 +465,12 @@ extension TrainerHomeView {
                 resourceID: resourceID,
                 succeeded: succeeded
             )
+        }
+        #endif
+
+        #if !TNT_PERFORMANCE_VARIANTS
+        private var performanceResourceID: String? {
+            nil
         }
         #endif
     }
