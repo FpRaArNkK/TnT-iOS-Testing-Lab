@@ -14,6 +14,10 @@ from pathlib import Path
 
 SUBSYSTEM = "com.parkminseo.TnTTestingLab"
 CATEGORY = "PointsOfInterest"
+SEMANTIC_SIGNPOST_NAMES = {
+    "PerformanceSemanticMarker",
+    "marker=%{public}@",
+}
 SEMANTIC_SCENARIOS = {
     "trainer-home": {
         "trainer-home-domain": (
@@ -347,7 +351,7 @@ def extract(
             marker_timestamps = {marker: [] for marker in required_markers}
             for values, raw in relevant:
                 if (
-                    values.get("name") != "PerformanceSemanticMarker"
+                    values.get("name") not in SEMANTIC_SIGNPOST_NAMES
                     or values.get("event-type", "").lower() != "event"
                 ):
                     continue
