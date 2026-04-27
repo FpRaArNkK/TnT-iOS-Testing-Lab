@@ -82,9 +82,10 @@ private enum RemoteImageCachePerformanceSignpost {
             .event,
             log: log,
             name: "RemoteImageCacheOutcome",
-            "event=%{public}@ source=%{public}@ run_id=%{public}@",
+            "event=%{public}@ source=%{public}@ resource=%{public}@ run_id=%{public}@",
             event.name as NSString,
             (event.attributes["cache.source"] ?? "none") as NSString,
+            (event.attributes["measurement.resource_id"] ?? "missing") as NSString,
             ProcessInfo.processInfo.environment["TNT_PERFORMANCE_MEASUREMENT_RUN_ID"] as NSString? ?? "missing"
         )
     }
@@ -114,6 +115,7 @@ extension DependencyValues {
 struct CachedRemoteImage<Content: View>: View {
     private let url: URL?
     private let transaction: Transaction
+    private let measurementResourceID: String?
     private let content: (CachedRemoteImagePhase) -> Content
 
     @State private var loadState: CachedRemoteImageLoadState = .init()
@@ -121,10 +123,12 @@ struct CachedRemoteImage<Content: View>: View {
     init(
         url: URL?,
         transaction: Transaction = Transaction(),
+        measurementResourceID: String? = nil,
         @ViewBuilder content: @escaping (CachedRemoteImagePhase) -> Content
     ) {
         self.url = url
         self.transaction = transaction
+        self.measurementResourceID = measurementResourceID
         self.content = content
     }
 
@@ -147,7 +151,10 @@ private extension CachedRemoteImage {
         let requestID: UUID = loadState.beginRequest()
 
         do {
-            let uiImage: UIImage = try await RemoteImagePipeline.shared.image(for: url)
+            let uiImage: UIImage = try await RemoteImagePipeline.shared.image(
+                for: url,
+                measurementResourceID: measurementResourceID
+            )
             guard !Task.isCancelled else { return }
             withTransaction(transaction) {
                 loadState.complete(
@@ -248,7 +255,10 @@ actor RemoteImagePipeline {
     }
     #endif
 
-    func image(for url: URL) async throws -> UIImage {
+    func image(
+        for url: URL,
+        measurementResourceID: String? = nil
+    ) async throws -> UIImage {
         #if TNT_PERFORMANCE_VARIANTS
         requestedURLs.insert(url)
         #endif
@@ -262,7 +272,8 @@ actor RemoteImagePipeline {
                 attributes: [
                     "cache.source": "memory",
                     "duration_ms": durationMilliseconds(since: startedAt)
-                ]
+                ],
+                measurementResourceID: measurementResourceID
             )
             return cachedImage
         }
@@ -270,7 +281,8 @@ actor RemoteImagePipeline {
         if let request: InFlightRequest = inFlightTasks[url] {
             recordMetric(
                 name: "image.request.coalesced",
-                attributes: ["cache.source": "in_flight"]
+                attributes: ["cache.source": "in_flight"],
+                measurementResourceID: measurementResourceID
             )
             return try await request.task.value
         }
@@ -281,7 +293,8 @@ actor RemoteImagePipeline {
                 for: url,
                 startedAt: startedAt,
                 generation: generation,
-                bypassCacheRead: bypassCacheRead
+                bypassCacheRead: bypassCacheRead,
+                measurementResourceID: measurementResourceID
             )
         }
         inFlightTasks[url] = .init(generation: generation, task: task)
@@ -341,7 +354,8 @@ private extension RemoteImagePipeline {
         for url: URL,
         startedAt: Date,
         generation: UInt,
-        bypassCacheRead: Bool
+        bypassCacheRead: Bool,
+        measurementResourceID: String?
     ) async throws -> UIImage {
         if !bypassCacheRead,
            let data: Data = try? diskStore.data(
@@ -357,26 +371,30 @@ private extension RemoteImagePipeline {
                         "cache.source": "disk",
                         "response.body_bytes": String(data.count),
                         "duration_ms": durationMilliseconds(since: startedAt)
-                    ]
+                    ],
+                    measurementResourceID: measurementResourceID
                 )
                 return image
             }
             try? diskStore.removeData(for: url)
             recordMetric(
                 name: "image.cache.invalid",
-                attributes: ["cache.source": "disk"]
+                attributes: ["cache.source": "disk"],
+                measurementResourceID: measurementResourceID
             )
         }
 
         if bypassCacheRead {
             recordMetric(
                 name: "image.cache.bypass",
-                attributes: ["cache.source": "memory_and_disk"]
+                attributes: ["cache.source": "memory_and_disk"],
+                measurementResourceID: measurementResourceID
             )
         } else {
             recordMetric(
                 name: "image.cache.miss",
-                attributes: ["cache.source": "memory_and_disk"]
+                attributes: ["cache.source": "memory_and_disk"],
+                measurementResourceID: measurementResourceID
             )
         }
 
@@ -409,12 +427,21 @@ private extension RemoteImagePipeline {
                 "cache.source": "network",
                 "response.body_bytes": String(data.count),
                 "duration_ms": durationMilliseconds(since: startedAt)
-            ]
+            ],
+            measurementResourceID: measurementResourceID
         )
         return image
     }
 
-    func recordMetric(name: String, attributes: [String: String]) {
+    func recordMetric(
+        name: String,
+        attributes: [String: String],
+        measurementResourceID: String? = nil
+    ) {
+        var attributes: [String: String] = attributes
+        if let measurementResourceID {
+            attributes["measurement.resource_id"] = measurementResourceID
+        }
         metricsRecorder.record(.init(name: name, attributes: attributes))
     }
 

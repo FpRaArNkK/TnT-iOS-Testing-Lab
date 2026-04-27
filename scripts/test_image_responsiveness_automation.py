@@ -124,6 +124,7 @@ def signpost_exports(screen="trainee-home", variant="current-baseline", run_id="
                     ("RemoteImageCacheOutcome", ""), ("", ""),
                     (
                         f"event= {image_event} source= {image_source} "
+                        f"resource= image-{image} "
                         f"run_id= {run_id}",
                         "",
                     ),
@@ -580,6 +581,34 @@ class ImageResponsivenessAutomationTests(unittest.TestCase):
                 "view_presented": 1,
             },
         )
+
+    def test_warm_trace_ignores_unmeasured_image_cache_outcome(self):
+        exports = signpost_exports()
+        root = ET.fromstring(exports["os-signpost"])
+        node = root.find(".//node")
+        outcome_row = next(
+            row
+            for row in node.findall("row")
+            if any(cell.get("fmt") == "RemoteImageCacheOutcome" for cell in row)
+            and any("resource= image-0" in cell.get("fmt", "") for cell in row)
+        )
+        unrelated_outcome = ET.fromstring(ET.tostring(outcome_row))
+        for cell in unrelated_outcome:
+            if "resource= image-0" in cell.get("fmt", ""):
+                cell.set(
+                    "fmt",
+                    cell.get("fmt", "").replace(
+                        "resource= image-0",
+                        "resource= missing",
+                    ),
+                )
+        node.append(unrelated_outcome)
+        exports["os-signpost"] = ET.tostring(root)
+
+        result = EXTRACTOR.extract(exports, metadata(), metrics())
+
+        self.assertTrue(result["valid"], result["invalid_reasons"])
+        self.assertEqual(result["image_cache_outcome_count"], 3)
 
     def test_trainer_warm_trace_extracts_domain_and_image_semantics(self):
         result = EXTRACTOR.extract(
@@ -1046,6 +1075,43 @@ class ImageResponsivenessAutomationTests(unittest.TestCase):
             )
 
         self.assertTrue(result["complete"], result["identity_errors"])
+
+    def test_aggregator_accepts_null_cold_hitch_without_aggregating_it(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            for position, label in enumerate(("C",), start=1):
+                for cache_state in ("cold", "same-session-warm"):
+                    self.write_aggregate_sample(
+                        base,
+                        f"{label}-01",
+                        cache_state=cache_state,
+                        run_id=(
+                            f"{RESPONSIVENESS_PILOT_COHORT}-"
+                            f"p{position:02d}-{label.lower()}-a01"
+                        ),
+                    )
+            cold_path = base / "C-01" / "cold.json"
+            cold = json.loads(cold_path.read_text())
+            cold["hitch_ms_per_s"] = None
+            cold_path.write_text(json.dumps(cold))
+
+            result = AGGREGATOR.aggregate(
+                base,
+                expected_per_group=1,
+                expected_variants=("current-baseline",),
+                expected_screen="trainee-home",
+                expected_label_variants={"C": "current-baseline"},
+                expected_cohort_id=RESPONSIVENESS_PILOT_COHORT,
+                expected_sequence=("C",),
+            )
+
+        self.assertTrue(result["complete"], result["identity_errors"])
+        cold_group = next(
+            group
+            for group in result["groups"]
+            if group["cache_state"] == "cold"
+        )
+        self.assertNotIn("hitch_ms_per_s", cold_group["metrics"])
         self.assertEqual(
             result["source_identity"]["fixtureDatasetSha256"],
             source_identity()["fixtureDatasetSha256"],
@@ -1225,7 +1291,11 @@ class ImageResponsivenessAutomationTests(unittest.TestCase):
                             "C-01",
                             cache_state=cache_state,
                         )
-                    sample_path = base / "C-01" / "cold.json"
+                    sample_path = base / "C-01" / (
+                        "warm.json"
+                        if metric == "hitch_ms_per_s" and malformed is None
+                        else "cold.json"
+                    )
                     sample = json.loads(sample_path.read_text())
                     if malformed is missing:
                         sample.pop(metric)

@@ -399,7 +399,10 @@ public struct TraineeHomeView: View {
         let resourceID: String
 
         var body: some View {
-            CachedRemoteImage(url: url) { phase in
+            CachedRemoteImage(
+                url: url,
+                measurementResourceID: resourceID
+            ) { phase in
                 switch phase {
                 case .empty:
                     ProgressView()

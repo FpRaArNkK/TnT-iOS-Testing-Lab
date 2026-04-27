@@ -209,9 +209,18 @@ def verify_responsiveness_group_set(
         if group.get("valid_sample_count") != expected_count:
             errors.append(f"responsiveness {role} group sample count is invalid")
         metrics = group.get("metrics")
+        expected_metrics = set(RESPONSIVENESS_METRICS)
+        if group.get("cache_state") == "cold":
+            expected_metrics.remove("hitch_ms_per_s")
         if (
             not isinstance(metrics, dict)
-            or set(metrics) != set(RESPONSIVENESS_METRICS)
+            or (
+                set(metrics) != expected_metrics
+                and not (
+                    group.get("cache_state") == "cold"
+                    and set(metrics) == set(RESPONSIVENESS_METRICS)
+                )
+            )
         ):
             errors.append(f"responsiveness {role} metric set is invalid")
             continue
