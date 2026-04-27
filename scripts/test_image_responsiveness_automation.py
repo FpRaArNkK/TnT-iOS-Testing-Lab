@@ -259,15 +259,24 @@ def metrics(
                 "aborted": False,
                 "startedAt": f"2026-04-15T10:00:0{wave * 2}.{index:03d}Z",
             })
-    if screen == "trainer-home" and variant == "cache-bypass":
+    if screen == "trainer-home":
         requests.append({
             "kind": "api",
             "route": "GET /trainers/lessons/:date",
-            "phase": "revisit",
+            "phase": "cold",
             "responseBytes": 500,
             "statusCode": 200,
             "aborted": False,
         })
+        if variant == "cache-bypass":
+            requests.append({
+                "kind": "api",
+                "route": "GET /trainers/lessons/:date",
+                "phase": "cold",
+                "responseBytes": 500,
+                "statusCode": 200,
+                "aborted": False,
+            })
     return {
         "runId": run_id,
         "requests": requests,
@@ -605,6 +614,30 @@ class ImageResponsivenessAutomationTests(unittest.TestCase):
         )
         self.assertEqual(result["trainer_domain_api_origin_request_count"], 0)
         self.assertEqual(result["image_cache_source"], "memory")
+
+    def test_trainer_bypass_counts_second_same_phase_request_as_warm_origin(self):
+        result = EXTRACTOR.extract(
+            signpost_exports(
+                screen="trainer-home",
+                variant="cache-bypass",
+                run_id="trainer-bypass-run",
+            ),
+            metadata(
+                screen="trainer-home",
+                variant="cache-bypass",
+                run_id="trainer-bypass-run",
+            ),
+            metrics(
+                screen="trainer-home",
+                run_id="trainer-bypass-run",
+                waves=2,
+                variant="cache-bypass",
+            ),
+        )
+
+        self.assertTrue(result["valid"], result["invalid_reasons"])
+        self.assertEqual(result["trainer_domain_api_origin_request_count"], 1)
+        self.assertEqual(result["trainer_domain_api_response_bytes"], 500)
 
     def test_cache_bypass_requires_exact_warm_origin_request_count(self):
         result = EXTRACTOR.extract(
