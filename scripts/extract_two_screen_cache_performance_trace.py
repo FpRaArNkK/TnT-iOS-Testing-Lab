@@ -17,6 +17,10 @@ from typing import Any
 
 SUBSYSTEM = "com.parkminseo.TnTTestingLab"
 CATEGORY = "PointsOfInterest"
+SEMANTIC_SIGNPOST_NAMES = {
+    "PerformanceSemanticMarker",
+    "marker=%{public}@",
+}
 SCENARIOS = {
     "diet-reentry": {
         "primary": "ScreenCacheDietJourney",
@@ -232,6 +236,24 @@ def event_rows(
     return sorted(result)
 
 
+def semantic_event_rows(
+    rows: list[tuple[dict[str, str], dict[str, str]]],
+    start: int,
+    end: int,
+) -> list[tuple[int, str]]:
+    result: list[tuple[int, str]] = []
+    for values, raw in rows:
+        if (
+            values.get("name") not in SEMANTIC_SIGNPOST_NAMES
+            or values.get("event-type", "").lower() != "event"
+        ):
+            continue
+        timestamp = ns_value(raw)
+        if timestamp is not None and start <= timestamp <= end:
+            result.append((timestamp, values.get("message", "")))
+    return sorted(result)
+
+
 def normalized_route(route: str) -> str:
     return route.removeprefix("GET ")
 
@@ -299,9 +321,8 @@ def extract(
     completion_timestamp = matching_completion[0][0] if len(matching_completion) == 1 else None
     completion_message = matching_completion[0][1] if len(matching_completion) == 1 else ""
 
-    semantic_events = event_rows(
+    semantic_events = semantic_event_rows(
         rows,
-        "PerformanceSemanticMarker",
         start,
         completion_timestamp if completion_timestamp is not None else end,
     )

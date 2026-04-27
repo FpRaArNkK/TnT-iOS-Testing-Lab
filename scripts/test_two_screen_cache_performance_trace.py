@@ -482,6 +482,35 @@ class ExtractTwoScreenCachePerformanceTraceTests(unittest.TestCase):
         self.assertEqual(result["actionToImageSuccessTerminalMs"], 0.002)
         self.assertEqual(result["actionToViewPresentedMs"], 0.004)
 
+    def test_accepts_real_device_semantic_signpost_name(self) -> None:
+        run_id = "my-page-real-device-semantic-name"
+        manifest = "sha256:" + "3" * 64
+        rows = my_page_rows(run_id, "cache-enabled")
+        for item in rows:
+            if item["name"] == "PerformanceSemanticMarker":
+                item["name"] = "marker=%{public}@"
+
+        result = extractor.extract(
+            signpost_xml(rows),
+            {
+                "screen": "my-page-reentry",
+                "variant": "cache-enabled",
+                "runId": run_id,
+                "serverBuild": "a" * 40,
+                "fixtureVersion": "two-surface-image-performance-v1",
+                "fixtureManifest": manifest,
+            },
+            metrics(run_id, manifest, []),
+        )
+
+        self.assertTrue(result["valid"], result["invalidReason"])
+        self.assertEqual(result["semanticMarkerCounts"], {
+            "action_begin": 1,
+            "domain_ready": 1,
+            "image_success_terminal": 1,
+            "view_presented": 1,
+        })
+
     def test_rejects_identity_and_request_contract_mismatch(self) -> None:
         run_id = "my-page-bad-01"
         manifest = "sha256:" + "d" * 64

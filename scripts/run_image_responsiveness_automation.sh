@@ -370,6 +370,7 @@ for position_index in "${!sequence[@]}"; do
       --env "TNT_PERFORMANCE_MEASUREMENT_ITERATION_ID=position-$position-attempt-$attempt" \
       --env "TNT_PERFORMANCE_MEASUREMENT_CACHE_NAMESPACE=${run_id}-cache" \
       --env "TNT_PERFORMANCE_METRICS=1" \
+      --env "TNT_IMAGE_PERFORMANCE_VARIANT=$variant" \
       --launch -- com.parkminseo.TnTTestingLab \
       -TNTImagePerformanceScreen "$screen" \
       -TNTImagePerformanceVariant "$variant" \

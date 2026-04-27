@@ -482,6 +482,10 @@ class ImageResponsivenessAutomationTests(unittest.TestCase):
         self.assertIn('--expected-variant "existing-candidate"', runner)
         self.assertIn('--expected-variant "current-baseline"', runner)
         self.assertIn('--expected-variant "new-candidate"', runner)
+        self.assertIn(
+            '--env "TNT_IMAGE_PERFORMANCE_VARIANT=$variant"',
+            runner,
+        )
 
     def test_runner_supports_balanced_trainee_candidate_confirmation(self):
         runner = (SCRIPT_DIR / "run_image_responsiveness_automation.sh").read_text()
@@ -532,6 +536,31 @@ class ImageResponsivenessAutomationTests(unittest.TestCase):
         self.assertEqual(result["origin_request_count"], 0)
         self.assertEqual(result["action_to_image_success_terminal_ms"], 10)
         self.assertEqual(result["action_to_view_presented_ms"], 11)
+        self.assertEqual(
+            result["semantic_scenarios"]["trainee-home-diet-image"][
+                "marker_counts"
+            ],
+            {
+                "action_begin": 1,
+                "image_success_terminal": 1,
+                "view_presented": 1,
+            },
+        )
+
+    def test_warm_trace_accepts_real_device_semantic_signpost_name(self):
+        exports = signpost_exports()
+        exports["os-signpost"] = exports["os-signpost"].replace(
+            b"PerformanceSemanticMarker",
+            b"marker=%{public}@",
+        )
+
+        result = EXTRACTOR.extract(
+            exports,
+            metadata(),
+            metrics(),
+        )
+
+        self.assertTrue(result["valid"], result["invalid_reasons"])
         self.assertEqual(
             result["semantic_scenarios"]["trainee-home-diet-image"][
                 "marker_counts"
