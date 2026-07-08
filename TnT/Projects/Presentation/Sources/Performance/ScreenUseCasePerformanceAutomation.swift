@@ -10,6 +10,7 @@ import Foundation
 
 #if TNT_PERFORMANCE_VARIANTS
 import os
+import UIKit
 
 @MainActor
 final class ScreenCacheAutomationController {
@@ -17,6 +18,7 @@ final class ScreenCacheAutomationController {
 
     private let configuration: ScreenUseCasePerformanceConfiguration
     private var state: ScreenUseCasePerformanceAutomationState?
+    private var manualRecordingState: ScreenCacheManualState?
     private var journeySignpostID: OSSignpostID?
     private var homeSignpostID: OSSignpostID?
     private var detailSignpostID: OSSignpostID?
@@ -25,25 +27,110 @@ final class ScreenCacheAutomationController {
     init(configuration: ScreenUseCasePerformanceConfiguration = .init()) {
         self.configuration = configuration
         guard configuration.isEnabled,
-              configuration.shouldAutomate,
               let screen: ScreenUseCasePerformanceScreen = configuration.screen else {
             return
         }
-        state = .init(screen: screen, dietID: configuration.dietID)
+        if configuration.shouldAutomate {
+            state = .init(screen: screen, dietID: configuration.dietID)
+        } else if configuration.shouldRecordManually,
+                  screen == .dietReentry,
+                  let dietID: Int = configuration.dietID {
+            manualRecordingState = .init(dietID: dietID)
+        } else {
+            return
+        }
         ScreenUseCasePerformanceDomainBypassGate.reset()
         ScreenUseCasePerformanceImageBypassGate.shared.reset()
         PerformanceMetricLog.emit(
-            kind: "screen_cache",
-            name: "ScreenCacheAutomationStarted",
+            kind: configuration.shouldAutomate ? "screen_cache" : "screen_cache_recording",
+            name: configuration.shouldAutomate
+                ? "ScreenCacheAutomationStarted"
+                : "ScreenCacheManualRecordingStarted",
             attributes: ScreenCacheMeasurementRuntime.attributes(screen: screen)
         )
     }
 
     func consume(_ event: ScreenUseCasePerformanceEvent) {
-        guard var state else { return }
-        let decisions: [ScreenUseCasePerformanceDecision] = state.consume(event)
-        self.state = state
-        decisions.forEach(apply)
+        if var state {
+            let decisions: [ScreenUseCasePerformanceDecision] = state.consume(event)
+            self.state = state
+            decisions.forEach(apply)
+            return
+        }
+        if var manualRecordingState {
+            let decisions: [ScreenCacheManualDecision] =
+                manualRecordingState.consume(event)
+            self.manualRecordingState = manualRecordingState
+            decisions.forEach(applyManualRecording)
+        }
+    }
+
+    private func applyManualRecording(
+        _ decision: ScreenCacheManualDecision
+    ) {
+        switch decision {
+        case .prepareHomeReentry:
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                do {
+                    try await ScreenCacheServerPhaseMarker.markMeasuredPhase()
+                    ScreenUseCasePerformanceDomainBypassGate.activateIfNeeded()
+                    consume(.manualHomeReentryPrepared)
+                } catch {
+                    recordManualRecordingFailure(
+                        stage: "prepare_home_reentry",
+                        error: error
+                    )
+                    ScreenCacheManualRecordingOperatorCue.failure()
+                }
+            }
+
+        case .homeReentryReady:
+            recordManualRecordingMarker("home_reentry_ready")
+            ScreenCacheManualRecordingOperatorCue.ready()
+
+        case .prepareDietDetail:
+            ScreenUseCasePerformanceImageBypassGate.shared.activate()
+            recordManualRecordingMarker("diet_detail_ready")
+            ScreenCacheManualRecordingOperatorCue.ready()
+
+        case .completeDiet(let imageSucceeded):
+            var attributes: [String: String] = ScreenCacheMeasurementRuntime.attributes(
+                screen: .dietReentry,
+                phase: "recording"
+            )
+            attributes["image.terminal_result"] = imageSucceeded ? "success" : "failure"
+            PerformanceMetricLog.emit(
+                kind: "screen_cache_recording",
+                name: "ScreenCacheManualRecordingCompleted",
+                attributes: attributes
+            )
+        }
+    }
+
+    private func recordManualRecordingMarker(_ marker: String) {
+        PerformanceMetricLog.emit(
+            kind: "screen_cache_recording",
+            name: marker,
+            attributes: ScreenCacheMeasurementRuntime.attributes(
+                screen: .dietReentry,
+                phase: "recording"
+            )
+        )
+    }
+
+    private func recordManualRecordingFailure(stage: String, error: Error) {
+        var attributes: [String: String] = ScreenCacheMeasurementRuntime.attributes(
+            screen: .dietReentry,
+            phase: "recording"
+        )
+        attributes["recording.stage"] = stage
+        attributes["error.type"] = String(describing: type(of: error))
+        PerformanceMetricLog.emit(
+            kind: "screen_cache_recording",
+            name: "ScreenCacheManualRecordingFailed",
+            attributes: attributes
+        )
     }
 
     private func apply(_ decision: ScreenUseCasePerformanceDecision) {
@@ -204,6 +291,16 @@ final class ScreenCacheAutomationController {
                 )
             }
         }
+    }
+}
+
+private enum ScreenCacheManualRecordingOperatorCue {
+    static func ready() {
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+    }
+
+    static func failure() {
+        UINotificationFeedbackGenerator().notificationOccurred(.error)
     }
 }
 
