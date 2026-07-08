@@ -54,6 +54,75 @@ final class ScreenUseCasePerformanceMeasurementTests: XCTestCase {
         XCTAssertFalse(sut.shouldAutomate)
     }
 
+    func test_configuration_acceptsManualDietRecordingIdentity() {
+        let sut: ScreenUseCasePerformanceConfiguration = .init(
+            arguments: ["TnTApp"],
+            environment: [
+                "TNT_SCREEN_CACHE_PERFORMANCE_SCREEN": "diet-reentry",
+                "TNT_SCREEN_CACHE_PERFORMANCE_VARIANT": "cache-enabled",
+                "TNT_SCREEN_CACHE_PERFORMANCE_DATE": "2026-04-07",
+                "TNT_SCREEN_CACHE_PERFORMANCE_DIET_ID": "101",
+                "TNT_MANUAL_SCREEN_CACHE_RECORDING": "1"
+            ]
+        )
+
+        XCTAssertTrue(sut.isEnabled)
+        XCTAssertFalse(sut.shouldAutomate)
+        XCTAssertTrue(sut.shouldRecordManually)
+        XCTAssertTrue(sut.shouldResetImageCaches)
+        XCTAssertFalse(sut.shouldBypassCacheRead)
+    }
+
+    func test_configuration_rejectsConflictingAutomationAndManualRecordingModes() {
+        let sut: ScreenUseCasePerformanceConfiguration = .init(
+            arguments: ["TnTApp", "-TNTAutomateScreenCachePerformance"],
+            environment: [
+                "TNT_SCREEN_CACHE_PERFORMANCE_SCREEN": "diet-reentry",
+                "TNT_SCREEN_CACHE_PERFORMANCE_VARIANT": "cache-bypass",
+                "TNT_SCREEN_CACHE_PERFORMANCE_DATE": "2026-04-07",
+                "TNT_SCREEN_CACHE_PERFORMANCE_DIET_ID": "101",
+                "TNT_MANUAL_SCREEN_CACHE_RECORDING": "1"
+            ]
+        )
+
+        XCTAssertFalse(sut.isEnabled)
+        XCTAssertFalse(sut.shouldAutomate)
+        XCTAssertFalse(sut.shouldRecordManually)
+    }
+
+    func test_configuration_rejectsManualRecordingForUnsupportedScreen() {
+        let sut: ScreenUseCasePerformanceConfiguration = .init(
+            arguments: ["TnTApp"],
+            environment: [
+                "TNT_SCREEN_CACHE_PERFORMANCE_SCREEN": "my-page-reentry",
+                "TNT_SCREEN_CACHE_PERFORMANCE_VARIANT": "cache-enabled",
+                "TNT_SCREEN_CACHE_PERFORMANCE_DATE": "2026-04-07",
+                "TNT_MANUAL_SCREEN_CACHE_RECORDING": "1"
+            ]
+        )
+
+        XCTAssertFalse(sut.isEnabled)
+        XCTAssertFalse(sut.shouldRecordManually)
+    }
+
+    func test_configuration_preservesPassiveMeasurementConfiguration() {
+        let sut: ScreenUseCasePerformanceConfiguration = .init(
+            arguments: ["TnTApp"],
+            environment: [
+                "TNT_SCREEN_CACHE_PERFORMANCE_SCREEN": "diet-reentry",
+                "TNT_SCREEN_CACHE_PERFORMANCE_VARIANT": "cache-bypass",
+                "TNT_SCREEN_CACHE_PERFORMANCE_DATE": "2026-04-07",
+                "TNT_SCREEN_CACHE_PERFORMANCE_DIET_ID": "101"
+            ]
+        )
+
+        XCTAssertTrue(sut.isEnabled)
+        XCTAssertFalse(sut.shouldAutomate)
+        XCTAssertFalse(sut.shouldRecordManually)
+        XCTAssertFalse(sut.shouldResetImageCaches)
+        XCTAssertTrue(sut.shouldBypassCacheRead)
+    }
+
     func test_screenCacheArguments_doNotEnableLegacyImageBaselineViewPath() {
         let arguments: [String] = [
             "TnTApp",
@@ -196,6 +265,53 @@ final class ScreenUseCasePerformanceMeasurementTests: XCTestCase {
             sut.consume(.myPageImageTerminal(succeeded: true)),
             [.selectHomeBarrier]
         )
+    }
+}
+
+extension ScreenUseCasePerformanceMeasurementTests {
+    func test_manualDietRecording_waitsForPhysicalNavigationAndEmitsOnlyOperatorCues() {
+        var sut: ScreenCacheManualState = .init(dietID: 101)
+
+        XCTAssertEqual(sut.consume(.myPageAppeared), [])
+        XCTAssertEqual(sut.consume(.homeAppeared), [])
+        XCTAssertEqual(sut.consume(.homeActiveDatesReady), [])
+        XCTAssertEqual(
+            sut.consume(.homeContentReady(dietIDs: [101, 102])),
+            []
+        )
+
+        XCTAssertEqual(sut.consume(.myPageAppeared), [.prepareHomeReentry])
+        XCTAssertEqual(sut.consume(.homeAppeared), [])
+        XCTAssertEqual(
+            sut.consume(.manualHomeReentryPrepared),
+            [.homeReentryReady]
+        )
+
+        XCTAssertEqual(sut.consume(.homeAppeared), [])
+        XCTAssertEqual(sut.consume(.homeActiveDatesReady), [])
+        XCTAssertEqual(
+            sut.consume(.homeContentReady(dietIDs: [101])),
+            [.prepareDietDetail]
+        )
+
+        XCTAssertEqual(sut.consume(.dietAppeared), [])
+        XCTAssertEqual(sut.consume(.dietContentReady), [])
+        XCTAssertEqual(
+            sut.consume(.dietImageTerminal(succeeded: true)),
+            [.completeDiet(imageSucceeded: true)]
+        )
+    }
+
+    func test_manualDietRecording_doesNotPrepareWrongDietIdentity() {
+        var sut: ScreenCacheManualState = .init(dietID: 101)
+
+        XCTAssertEqual(sut.consume(.homeAppeared), [])
+        XCTAssertEqual(sut.consume(.homeActiveDatesReady), [])
+        XCTAssertEqual(
+            sut.consume(.homeContentReady(dietIDs: [102])),
+            []
+        )
+        XCTAssertEqual(sut.consume(.myPageAppeared), [])
     }
 }
 #endif

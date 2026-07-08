@@ -27,18 +27,21 @@ struct ScreenUseCasePerformanceConfiguration: Equatable, Sendable {
     private static let dateArgument: String = "-TNTScreenCachePerformanceDate"
     private static let dietIDArgument: String = "-TNTScreenCachePerformanceDietID"
     private static let automationArgument: String = "-TNTAutomateScreenCachePerformance"
+    private static let manualRecordingArgument: String = "-TNTManualScreenCacheRecording"
 
     private static let screenEnvironment: String = "TNT_SCREEN_CACHE_PERFORMANCE_SCREEN"
     private static let variantEnvironment: String = "TNT_SCREEN_CACHE_PERFORMANCE_VARIANT"
     private static let dateEnvironment: String = "TNT_SCREEN_CACHE_PERFORMANCE_DATE"
     private static let dietIDEnvironment: String = "TNT_SCREEN_CACHE_PERFORMANCE_DIET_ID"
     private static let automationEnvironment: String = "TNT_AUTOMATE_SCREEN_CACHE_PERFORMANCE"
+    private static let manualRecordingEnvironment: String = "TNT_MANUAL_SCREEN_CACHE_RECORDING"
 
     let screen: ScreenUseCasePerformanceScreen?
     let variant: ScreenUseCasePerformanceVariant?
     let measurementDate: Date?
     let dietID: Int?
     let shouldAutomate: Bool
+    let shouldRecordManually: Bool
 
     var isEnabled: Bool {
         screen != nil && variant != nil && measurementDate != nil
@@ -49,7 +52,7 @@ struct ScreenUseCasePerformanceConfiguration: Equatable, Sendable {
     }
 
     var shouldResetImageCaches: Bool {
-        isEnabled && shouldAutomate
+        isEnabled && (shouldAutomate || shouldRecordManually)
     }
 
     init(
@@ -80,11 +83,18 @@ struct ScreenUseCasePerformanceConfiguration: Equatable, Sendable {
 
         let requestedAutomation: Bool = arguments.contains(Self.automationArgument)
             || environment[Self.automationEnvironment] == "1"
+        let requestedManualRecording: Bool = arguments.contains(Self.manualRecordingArgument)
+            || environment[Self.manualRecordingEnvironment] == "1"
         let validDietIdentity: Bool = parsedScreen != .dietReentry || parsedDietID.map { $0 > 0 } == true
+        let validInteractionMode: Bool = !(requestedAutomation && requestedManualRecording)
+        let validManualRecordingScreen: Bool =
+            !requestedManualRecording || parsedScreen == .dietReentry
         let validConfiguration: Bool = parsedScreen != nil
             && parsedVariant != nil
             && parsedDate != nil
             && validDietIdentity
+            && validInteractionMode
+            && validManualRecordingScreen
 
         if validConfiguration {
             screen = parsedScreen
@@ -92,12 +102,14 @@ struct ScreenUseCasePerformanceConfiguration: Equatable, Sendable {
             measurementDate = parsedDate
             dietID = parsedDietID
             shouldAutomate = requestedAutomation
+            shouldRecordManually = requestedManualRecording
         } else {
             screen = nil
             variant = nil
             measurementDate = nil
             dietID = nil
             shouldAutomate = false
+            shouldRecordManually = false
         }
     }
 
@@ -239,6 +251,7 @@ enum ScreenUseCasePerformanceEvent: Equatable, Sendable {
     case dietContentReady
     case dietImageTerminal(succeeded: Bool)
     case dietDisappeared
+    case manualHomeReentryPrepared
 }
 
 enum ScreenUseCasePerformanceDecision: Equatable, Sendable {
@@ -418,6 +431,8 @@ struct ScreenUseCasePerformanceAutomationState: Sendable {
             dietGate.imageTerminal = true
             dietGate.imageSucceeded = succeeded
         case .dietDisappeared:
+            break
+        case .manualHomeReentryPrepared:
             break
         }
     }
