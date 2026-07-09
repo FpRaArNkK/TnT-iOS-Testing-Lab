@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "contractId": "portfolio-performance-v2",
+  "scenario": "diet-reentry",
+  "screen": "Diet · 캘린더→날짜→상세",
+  "sampling": {
+    "validPerState": 10,
+    "sourceCohort": "portfolio-performance-v1"
+  },
+  "primaryMetric": {
+    "name": "action_to_view_presented_ms",
+    "unit": "ms",
+    "before": {
+      "count": 10,
+      "p50": 1092.5705,
+      "mad": 1.975999999999999,
+      "min": 1044.986,
+      "max": 1096.002
+    },
+    "after": {
+      "count": 10,
+      "p50": 212.6465,
+      "mad": 1.8125,
+      "min": 209.039,
+      "max": 218.923
+    },
+    "effectMs": 879.924,
+    "improvementPercent": 80.53704543551193,
+    "noiseFloorMs": 100.0,
+    "afterRelativeRobustDispersion": 0.012636993790163486,
+    "latencyClassification": "IMPROVEMENT"
+  },
+  "requestReduction": {
+    "before": {
+      "api": 3,
+      "image": 1,
+      "bytes": 198390
+    },
+    "after": {
+      "api": 0,
+      "image": 0,
+      "bytes": 0
+    },
+    "contractPasses": true
+  },
+  "source": {
+    "appCommit": "8cada366cf1bfcca0a4a838d724bf4aae5bcc0f8",
+    "profileExecutableSha256": "sha256:1c760324167971f7206d2040b36107744b58196d3352f33888b8a35d7df557d5",
+    "fixtureDatasetSha256": "sha256:f68677363f2a14544abf7c0558e8ef5101734212f6720c8f4f6c2f7d7cfd0dbf",
+    "fixtureServerBuild": "d72d894cd6e6a15038b1141efd0807596568253f",
+    "configuration": "Profile",
+    "deviceModel": "iPhone 13 Pro",
+    "iosVersion": "iOS 26.5.2"
+  },
+  "claimBoundary": {
+    "latencyIsTerminalStateProxy": true,
+    "pixelReadyMeasured": false,
+    "subjectivePerceptionMeasured": false,
+    "productionTrafficMeasured": false,
+    "allDevicesAndNetworksClaimed": false
+  },
+  "sealed": true
+}
