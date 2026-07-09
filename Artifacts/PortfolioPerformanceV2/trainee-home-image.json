@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "contractId": "portfolio-performance-v2",
+  "scenario": "trainee-home-diet-image",
+  "screen": "Trainee Home · 식단 카드",
+  "sampling": {
+    "validPerState": 15,
+    "sourceCohort": "replication-20260731"
+  },
+  "primaryMetric": {
+    "name": "action_to_image_success_terminal_ms",
+    "unit": "ms",
+    "before": {
+      "count": 15,
+      "p50": 1490.020333,
+      "mad": 491.15387499999997,
+      "min": 621.13475,
+      "max": 2795.628708
+    },
+    "after": {
+      "count": 15,
+      "p50": 171.212375,
+      "mad": 9.100334000000004,
+      "min": 127.326209,
+      "max": 180.312709
+    },
+    "effectMs": 1318.8079579999999,
+    "improvementPercent": 88.50939338154656,
+    "noiseFloorMs": 728.1847350749999,
+    "afterRelativeRobustDispersion": 0.07880362145785318,
+    "latencyClassification": "IMPROVEMENT"
+  },
+  "requestReduction": {
+    "before": {
+      "api": 0,
+      "image": 3,
+      "bytes": 590976
+    },
+    "after": {
+      "api": 0,
+      "image": 0,
+      "bytes": 0
+    },
+    "contractPasses": true
+  },
+  "source": {
+    "appCommit": "0de3cd704f2a407898f790f7a038f54e9833db27",
+    "profileExecutableSha256": "sha256:1c760324167971f7206d2040b36107744b58196d3352f33888b8a35d7df557d5",
+    "fixtureDatasetSha256": "sha256:f68677363f2a14544abf7c0558e8ef5101734212f6720c8f4f6c2f7d7cfd0dbf",
+    "fixtureServerBuild": "729d68ec8cd6dba0e65ecd704faa9bf1de763a07",
+    "configuration": "Profile",
+    "deviceModel": "iPhone 13 Pro",
+    "iosVersion": "iOS 26.5.2"
+  },
+  "claimBoundary": {
+    "latencyIsTerminalStateProxy": true,
+    "pixelReadyMeasured": false,
+    "subjectivePerceptionMeasured": false,
+    "productionTrafficMeasured": false,
+    "allDevicesAndNetworksClaimed": false
+  },
+  "sealed": true
+}

@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "contractId": "portfolio-performance-v2",
+  "contractVersion": "2.0.0",
+  "environment": {
+    "configuration": "Profile",
+    "deviceModel": "iPhone 13 Pro",
+    "iosVersion": "iOS 26.5.2"
+  },
+  "source": {
+    "appCommit": "0de3cd704f2a407898f790f7a038f54e9833db27",
+    "profileExecutableSha256": "sha256:1c760324167971f7206d2040b36107744b58196d3352f33888b8a35d7df557d5",
+    "fixtureDatasetSha256": "sha256:f68677363f2a14544abf7c0558e8ef5101734212f6720c8f4f6c2f7d7cfd0dbf",
+    "fixtureServerBuilds": [
+      "d72d894cd6e6a15038b1141efd0807596568253f",
+      "729d68ec8cd6dba0e65ecd704faa9bf1de763a07"
+    ]
+  },
+  "sourceEvidence": {
+    "portfolioPerformanceV1ManifestSha256": "sha256:0cd7fd2fa5976a708197ee039797d0ab26a1febd6731edfc8a1635b30801fb85",
+    "replicationManifestSha256": "sha256:3e0803fae8defe0585570f1dc7dac28f8af78a8a8c3ad9dec528684c6ba68159",
+    "replicationResultSha256": "sha256:089c35f6de68730483793830820003b67388353e1f986b527f4419f3fcbac4a6"
+  },
+  "publicArtifactDigests": {
+    "README.md": "sha256:c1d96f1bd6e9ce7bba16c20861438e221954b51ccc21098a14ffbc074eeb3bd0",
+    "closeout.json": "sha256:b6f1cfb0bfde545a4955bfd10915392a1ab9f40b84c9f2cbffe3b7e1bf96df04",
+    "contract.json": "sha256:8e4f4fb7679554ebb1335df7ae8f03f8693e11753f62aa508ffcf6cfd091d52b",
+    "diet-reentry.json": "sha256:a022be4940b93d74bafd3a6bf8e40095fc544cee867795512fe511ff40915ff3",
+    "my-page-reentry.json": "sha256:2857cfa918aef865a8aee9de74b5a8d42b0f17e59a77343ec627fe3b746e72c7",
+    "trainee-home-image.json": "sha256:afffd13319dabc8f826d3c0f0149ca235b4c4ce0ca1f485f71652b5164b7db9f",
+    "trainer-home-domain.json": "sha256:2c29db645a3c47ab01d07b205c9b30b8cc779b7904a9c76a3d230175cf17ea96",
+    "trainer-home-image.json": "sha256:c6b418aef2663d74e52c7b787ac2f86c124bab2a8f9f665ffa4e2ebe8751ca1f"
+  }
+}

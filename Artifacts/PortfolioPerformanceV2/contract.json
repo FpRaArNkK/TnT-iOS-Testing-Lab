@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "contractId": "portfolio-performance-v2",
+  "contractVersion": "2.0.0",
+  "purpose": "다섯 실제 화면에서 캐시 적용 전후의 반복 요청과 terminal-state 지연 시간을 비교한다.",
+  "comparison": {
+    "sameProfileExecutable": true,
+    "states": [
+      "before",
+      "after"
+    ],
+    "orderBalanced": true,
+    "actualScreenPathRequired": true
+  },
+  "sampling": {
+    "trainerHomeValidPerState": 15,
+    "traineeHomeValidPerState": 15,
+    "dietValidPerState": 10,
+    "myPageValidPerState": 10,
+    "invalidSamplesExcludedAndReplaced": true
+  },
+  "classification": {
+    "requestContractMustPass": true,
+    "positiveEffectRequired": true,
+    "effectMustExceedNoiseFloor": true,
+    "afterRelativeRobustDispersionMax": 0.2,
+    "passingVerdict": "IMPROVEMENT"
+  },
+  "claimBoundary": {
+    "latencyIsTerminalStateProxy": true,
+    "pixelReadyMeasured": false,
+    "subjectivePerceptionMeasured": false,
+    "productionTrafficMeasured": false,
+    "allDevicesAndNetworksClaimed": false
+  },
+  "publication": {
+    "publicAggregateOnly": true,
+    "rawEvidencePublished": false,
+    "sha256ManifestRequired": true
+  }
+}

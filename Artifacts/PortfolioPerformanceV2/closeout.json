@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "contractId": "portfolio-performance-v2",
+  "appCommit": "0de3cd704f2a407898f790f7a038f54e9833db27",
+  "evidenceVerdict": "PASSED",
+  "requestContractsPassed": true,
+  "latencyVerdicts": {
+    "trainer-home-domain": "IMPROVEMENT",
+    "trainer-home-profile-image": "IMPROVEMENT",
+    "trainee-home-diet-image": "IMPROVEMENT",
+    "diet-reentry": "IMPROVEMENT",
+    "my-page-reentry": "IMPROVEMENT"
+  },
+  "latencyImprovementCount": 5,
+  "scenarioCount": 5,
+  "memoryGuardrailsPassed": true,
+  "releaseInspectionPassed": true,
+  "regressionVerificationPassed": true,
+  "sourceEvidence": {
+    "portfolioPerformanceV1ManifestSha256": "sha256:0cd7fd2fa5976a708197ee039797d0ab26a1febd6731edfc8a1635b30801fb85",
+    "replicationManifestSha256": "sha256:3e0803fae8defe0585570f1dc7dac28f8af78a8a8c3ad9dec528684c6ba68159",
+    "replicationResultSha256": "sha256:089c35f6de68730483793830820003b67388353e1f986b527f4419f3fcbac4a6"
+  },
+  "sealed": true
+}
