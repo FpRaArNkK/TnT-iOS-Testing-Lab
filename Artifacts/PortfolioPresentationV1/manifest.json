@@ -1,0 +1,108 @@
+{
+  "schemaVersion": 1,
+  "artifactId": "portfolio-presentation-v1",
+  "createdAt": "2026-07-10",
+  "role": "portfolio-presentation-only",
+  "recording": {
+    "appCommit": "5fdc24d3d3edb2d55db7786cd35f68363e7e4096",
+    "contentProfile": "presentation-content-v1",
+    "operationMode": "human-operated-with-two-haptic-cues",
+    "usedAsPerformanceEvidence": false,
+    "publicVideoAudioTrackCount": 0,
+    "publicVideoCodec": "avc1",
+    "publicVideoContainer": "mp4",
+    "decodedFrameDimensions": "590x1280"
+  },
+  "measurementEvidence": {
+    "contractId": "portfolio-performance-v1",
+    "source": "../PortfolioPerformanceV1/diet-reentry.json",
+    "sha256": "sha256:35bd9f83d669a4001a92fc0a4cea8e012e5a85e1ff82fe1dcc45900f030271d3",
+    "sampling": {
+      "validPerVariant": 10,
+      "totalValid": 20
+    },
+    "originRequests": {
+      "cache-bypass": {
+        "api": 3,
+        "image": 1
+      },
+      "cache-enabled": {
+        "api": 0,
+        "image": 0
+      }
+    },
+    "p50Milliseconds": {
+      "cache-bypass": 1092.5705,
+      "cache-enabled": 212.6465
+    },
+    "improvementPercent": 80.53704543551193,
+    "latencyClassification": "IMPROVEMENT",
+    "requestContract": "PASS"
+  },
+  "claimBoundary": {
+    "recordingUsedAsPerformanceEvidence": false,
+    "videoDurationUsedAsMetric": false,
+    "latencyIsTerminalStateProxy": true,
+    "pixelReady": false,
+    "perceivedResponseTime": false,
+    "productionTrafficReduction": false
+  },
+  "assets": [
+    {
+      "path": "Media/diet-after-detail.png",
+      "role": "after-detail-still",
+      "contentType": "image/png",
+      "bytes": 458436,
+      "sha256": "sha256:ddece1bf0f49a9492dc1772af1ebe18568fe2774a5c306794023e098d71aeddb"
+    },
+    {
+      "path": "Media/diet-after-home-reentry.png",
+      "role": "after-home-still",
+      "contentType": "image/png",
+      "bytes": 262505,
+      "sha256": "sha256:a33f72e36aa34b9e94fc70bb57401923321f2f099eb02f5ad51a50752fabb672"
+    },
+    {
+      "path": "Media/diet-after.mp4",
+      "role": "after-video",
+      "contentType": "video/mp4",
+      "bytes": 5955457,
+      "sha256": "sha256:48daf57faaf85c30c929dad36b7e990bae22eec1b9d44827f367beab0cd211df"
+    },
+    {
+      "path": "Media/diet-before-detail.png",
+      "role": "before-detail-still",
+      "contentType": "image/png",
+      "bytes": 437367,
+      "sha256": "sha256:3e0668060dfc4688c8815b428dbf1c89991082b16e6ef0e71c414c34adc5eaf6"
+    },
+    {
+      "path": "Media/diet-before-home-reentry.png",
+      "role": "before-home-still",
+      "contentType": "image/png",
+      "bytes": 119443,
+      "sha256": "sha256:db366b4b74941a6c0d6c1cc2ea6e330b248def754fc75275e94bf2668cad45d3"
+    },
+    {
+      "path": "Media/diet-before.mp4",
+      "role": "before-video",
+      "contentType": "video/mp4",
+      "bytes": 5603180,
+      "sha256": "sha256:204b4797d58e1dd3b395600182f0c9647121d40aec65c865e40edf3291dc5680"
+    },
+    {
+      "path": "Media/diet-home-reentry-comparison.png",
+      "role": "comparison-hero",
+      "contentType": "image/png",
+      "bytes": 920056,
+      "sha256": "sha256:f160c6e96dddcdb629cf0e468d4a137e6913016b859df91d9cf0a09e04d62b2b"
+    },
+    {
+      "path": "README.md",
+      "role": "presentation-guide",
+      "contentType": "text/markdown",
+      "bytes": 2633,
+      "sha256": "sha256:b6b07043f0949e27198340c2401e9e5a4a0986a013320cb6bbbfe1b940f53c48"
+    }
+  ]
+}
